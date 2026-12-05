@@ -1,0 +1,6 @@
+{
+  "name": "Instance Two — Hồ sơ Địa chính trị",
+  "description": "Báo cáo đánh giá địa chính trị và khuyến cáo chiến lược của Hệ thống AI Quốc gia Instance Two cho Đế chế Trung Hoa hậu Nội chiến Mỹ 2022.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
