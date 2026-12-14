@@ -7,6 +7,7 @@ import {
 import { StrategicMap } from './components/StrategicMap';
 import { FacilityInspector } from './components/FacilityInspector';
 import { KansenClassifiedSection } from './components/KansenClassifiedSection';
+import { PublicProfilePanel } from './components/PublicProfilePanel';
 import {
   buildMarkdownText,
   DossierId,
@@ -24,8 +25,8 @@ const HORIZON_FILTERS: { id: HorizonId | 'all'; label: string }[] = [
 ];
 
 export default function App() {
-  const [dossierId, setDossierId] = useState<DossierId>('wuhan');
-  const [selectedActorId, setSelectedActorId] = useState<string>('exoskeleton');
+  const [dossierId, setDossierId] = useState<DossierId>('public');
+  const [selectedActorId, setSelectedActorId] = useState<string>('constitution');
   const [horizonFilter, setHorizonFilter] = useState<HorizonId | 'all'>('all');
   const [selectedPostureId, setSelectedPostureId] =
     useState<StrategicPosture['id']>('wedge');
@@ -38,7 +39,9 @@ export default function App() {
     setDossierId(nextId);
     setHorizonFilter('all');
     setSelectedPostureId('wedge');
-    if (nextId === 'wuhan') {
+    if (nextId === 'public') {
+      setSelectedActorId('constitution');
+    } else if (nextId === 'wuhan') {
       setSelectedActorId('exoskeleton');
     } else if (nextId === 'gdr') {
       setSelectedActorId('gdr');
@@ -116,7 +119,11 @@ export default function App() {
               href="#ban-do"
               className="hover:text-stone-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              {dossierId === 'wuhan' ? 'Cơ sở & Dự án' : 'Bản đồ thế trận'}
+              {dossierId === 'public'
+                ? 'Niên giám công khai'
+                : dossierId === 'wuhan'
+                ? 'Cơ sở & Dự án'
+                : 'Bản đồ thế trận'}
             </a>
             <a
               href="#danh-gia"
@@ -164,6 +171,19 @@ export default function App() {
             role="tablist"
             aria-label="Chọn hồ sơ báo cáo"
           >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={dossierId === 'public'}
+              onClick={() => handleSwitchDossier('public')}
+              className={`px-3.5 py-2 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                dossierId === 'public'
+                  ? 'bg-[#FBF9F5] text-stone-900 shadow-xs'
+                  : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              Hồ sơ 04 · Công khai Trung Hoa Đế quốc
+            </button>
             <button
               type="button"
               role="tab"
@@ -232,27 +252,41 @@ export default function App() {
             {/* Accession / Briefing Metadata Grid */}
             <aside className="lg:col-span-4 border border-stone-300 bg-[#F2EDE4] p-6">
               <h2 className="font-sans text-xs font-semibold uppercase tracking-widest text-stone-700 pb-3 border-b border-stone-300">
-                Thông số Hồ sơ Tình báo
+                {dossierId === 'public' ? 'Thông số Hồ sơ Công khai' : 'Thông số Hồ sơ Tình báo'}
               </h2>
               <dl className="divide-y divide-stone-300 font-sans text-sm">
                 <div className="py-3 flex justify-between gap-4">
-                  <dt className="text-stone-500">Đơn vị lập trình</dt>
+                  <dt className="text-stone-500">
+                    {dossierId === 'public' ? 'Quốc hiệu & Quốc khánh' : 'Đơn vị lập trình'}
+                  </dt>
                   <dd className="font-medium text-stone-900 text-right">
-                    Hệ thống AI Instance Two
-                  </dd>
-                </div>
-                <div className="py-3 flex justify-between gap-4">
-                  <dt className="text-stone-500">Thủ đô &amp; Thể chế</dt>
-                  <dd className="font-medium text-stone-900 text-right">
-                    Nam Kinh · Quân chủ Chuyên chế
+                    {dossierId === 'public'
+                      ? 'Trung Hoa Đế quốc · 10/10/1911'
+                      : 'Hệ thống AI Instance Two'}
                   </dd>
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-stone-500">
-                    {dossierId === 'wuhan' ? 'Địa điểm kiểm định' : 'Đối tác trọng tâm'}
+                    {dossierId === 'public' ? 'Hoàng đế & Thể chế' : 'Thủ đô & Thể chế'}
+                  </dt>
+                  <dd className="font-medium text-stone-900 text-right">
+                    {dossierId === 'public'
+                      ? 'Trần Chiêu Khiên (Nữ) · Quân chủ lập hiến'
+                      : 'Nam Kinh · Quân chủ Chuyên chế'}
+                  </dd>
+                </div>
+                <div className="py-3 flex justify-between gap-4">
+                  <dt className="text-stone-500">
+                    {dossierId === 'public'
+                      ? 'Thủ đô & Lập pháp'
+                      : dossierId === 'wuhan'
+                      ? 'Địa điểm kiểm định'
+                      : 'Đối tác trọng tâm'}
                   </dt>
                   <dd className="font-medium text-[#991B1B] text-right">
-                    {dossierId === 'wuhan'
+                    {dossierId === 'public'
+                      ? 'Minh Đình · Lập Pháp Viện (Thượng/Hạ)'
+                      : dossierId === 'wuhan'
                       ? 'Cách Vũ Hán 37 km (Hồ Bắc)'
                       : dossierId === 'gdr'
                       ? 'CHDC Đức (Thống nhất tại Berlin)'
@@ -261,10 +295,16 @@ export default function App() {
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-stone-500">
-                    {dossierId === 'wuhan' ? 'Hạng mục thanh tra' : 'Trục thách thức'}
+                    {dossierId === 'public'
+                      ? 'Tiền tệ & Dự trữ'
+                      : dossierId === 'wuhan'
+                      ? 'Hạng mục thanh tra'
+                      : 'Trục thách thức'}
                   </dt>
                   <dd className="font-medium text-stone-900 text-right">
-                    {dossierId === 'wuhan'
+                    {dossierId === 'public'
+                      ? 'Hoàng Long Tệ · 4.161+ tấn vàng (IMF)'
+                      : dossierId === 'wuhan'
                       ? 'Exosuit · Pin Niobium · KAN-SEN'
                       : dossierId === 'gdr'
                       ? 'Quá cảnh Nga & Cổ chai Biển Nam'
@@ -325,7 +365,54 @@ export default function App() {
           </div>
 
           {/* 4-Column Full-Width Key Diagnostic Strip */}
-          {dossierId === 'wuhan' ? (
+          {dossierId === 'public' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-stone-300 divide-y sm:divide-y-0 sm:divide-x divide-stone-300 bg-[#F2EDE4]">
+              <div className="p-5">
+                <p className="font-sans text-xs text-stone-500">
+                  Quốc hiệu &amp; Nguyên thủ
+                </p>
+                <p className="font-display text-xl font-semibold text-stone-900 mt-1">
+                  Trung Hoa Đế quốc
+                </p>
+                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                  Hoàng đế Trần Chiêu Khiên · Minh Đình · Ngũ Viện
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-stone-500">
+                  Diện tích &amp; Dân số
+                </p>
+                <p className="font-mono text-xl font-semibold tabular-nums text-stone-900 mt-1">
+                  11.097.463 km² · 1,612B
+                </p>
+                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                  91,16% Hán · Chưa tính tranh chấp · 10/10/1911
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-stone-500">
+                  GDP Danh nghĩa / GDP PPP
+                </p>
+                <p className="font-mono text-xl font-semibold tabular-nums text-stone-900 mt-1">
+                  23,46T / 49,26T USD
+                </p>
+                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                  Bán tự do · Gini 27,6 · HDI 0,894 · ~30.558 PPP/người
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-stone-500">
+                  Bản vị Vàng &amp; Mã miền
+                </p>
+                <p className="font-mono text-xl font-semibold tabular-nums text-[#991B1B] mt-1">
+                  28.100 CN¥ / oz · 4.161+ tấn
+                </p>
+                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                  ISO CN · +86 · .cn, .中国, .中國, .hk
+                </p>
+              </div>
+            </div>
+          ) : dossierId === 'wuhan' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-stone-300 divide-y sm:divide-y-0 sm:divide-x divide-stone-300 bg-[#F2EDE4]">
               <div className="p-5">
                 <p className="font-sans text-xs text-stone-500">
@@ -474,12 +561,16 @@ export default function App() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="font-sans text-xs uppercase tracking-widest text-stone-500">
-                {dossierId === 'wuhan'
+                {dossierId === 'public'
+                  ? 'Niên giám Quốc gia, Cơ cấu Ngũ Viện 15 Bộ & Kho Vàng IMF'
+                  : dossierId === 'wuhan'
                   ? 'Hồ sơ Thực địa & Kiểm định Hạng mục'
                   : 'Phân tích Không gian Chiến lược'}
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold text-stone-900 mt-1">
-                {dossierId === 'wuhan'
+                {dossierId === 'public'
+                  ? 'Thông tin Công khai Trung Hoa Đế quốc (Chinese Empire)'
+                  : dossierId === 'wuhan'
                   ? 'Viện Nghiên cứu Robot học Quốc gia & Tiến độ Bốn Đề án'
                   : dossierId === 'gdr'
                   ? 'Bản đồ Trục Âu – Á & Hành lang Nam Kinh – Berlin'
@@ -492,7 +583,9 @@ export default function App() {
               className="flex flex-wrap items-center gap-1 p-1 bg-[#EBE6DF] border border-stone-300 rounded-sm"
               role="tablist"
               aria-label={
-                dossierId === 'wuhan'
+                dossierId === 'public'
+                  ? 'Chọn trụ cột thông tin công khai'
+                  : dossierId === 'wuhan'
                   ? 'Chọn đề án nghiên cứu'
                   : 'Chọn chủ thể địa chính trị'
               }
@@ -519,7 +612,13 @@ export default function App() {
             </div>
           </div>
 
-          {dossierId === 'wuhan' ? (
+          {dossierId === 'public' ? (
+            <PublicProfilePanel
+              pillars={bundle.actors}
+              selectedId={selectedActorId}
+              onSelect={setSelectedActorId}
+            />
+          ) : dossierId === 'wuhan' ? (
             <FacilityInspector
               programs={bundle.actors}
               selectedId={selectedActorId}
@@ -545,7 +644,9 @@ export default function App() {
               Phần I · Đánh giá Tình hình Hiện tại
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold text-stone-900 mt-1 text-balance">
-              {dossierId === 'wuhan'
+              {dossierId === 'public'
+                ? 'Hồ sơ Công khai: Ngũ Viện Minh Đình, Kinh tế 49,26T PPP & Kho Vàng 4.161+ Tấn'
+                : dossierId === 'wuhan'
                 ? 'Kiểm định Kỹ thuật tại Tổ hợp Cách Vũ Hán 37 km (09/03/2023)'
                 : dossierId === 'gdr'
                 ? 'Đánh giá Quan hệ Chiến lược Toàn diện Trung Hoa – CHDC Đức'
@@ -600,12 +701,16 @@ export default function App() {
           <div className="pt-8 border-t border-stone-300 space-y-4">
             <div>
               <h3 className="font-display text-xl font-semibold text-stone-900">
-                {dossierId === 'wuhan'
+                {dossierId === 'public'
+                  ? 'Bảng Tổng hợp Chỉ số Công khai Quốc gia Trung Hoa Đế quốc'
+                  : dossierId === 'wuhan'
                   ? 'Bảng Tổng hợp Mức độ Sẵn sàng Sản xuất & Rủi ro Kỹ thuật'
                   : 'Bảng Cân đối Tương quan Lực lượng & Xu hướng Chuyển dịch'}
               </h3>
               <p className="font-sans text-xs text-stone-500 mt-1">
-                {dossierId === 'wuhan'
+                {dossierId === 'public'
+                  ? 'Niên giám Công khai Chính thức Minh Đình · CST (UTC+8) · +86 · ISO CN · .cn / .中国 / .中國 / .hk'
+                  : dossierId === 'wuhan'
                   ? 'Dữ liệu kiểm định của Instance Two tại cơ sở Vũ Hán ngày 09 tháng 03 năm 2023'
                   : 'Dữ liệu tổng hợp của Instance Two tính đến tháng 12 năm 2022'}
               </p>
@@ -615,7 +720,16 @@ export default function App() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-stone-300 bg-[#F2EDE4] font-sans text-xs font-semibold text-stone-700">
-                    {dossierId === 'wuhan' ? (
+                    {dossierId === 'public' ? (
+                      <>
+                        <th className="py-3 px-4">Hạng mục Công khai</th>
+                        <th className="py-3 px-4">Thông số Chính thức</th>
+                        <th className="py-3 px-4">Chỉ số Quy đổi / Chuẩn hóa</th>
+                        <th className="py-3 px-4">Giá trị Cốt lõi</th>
+                        <th className="py-3 px-4">Trạng thái / Biến số</th>
+                        <th className="py-3 px-4">Định hướng Công báo</th>
+                      </>
+                    ) : dossierId === 'wuhan' ? (
                       <>
                         <th className="py-3 px-4">Hạng mục / Đề án</th>
                         <th className="py-3 px-4">Trình độ Công nghệ</th>
@@ -669,7 +783,9 @@ export default function App() {
                 Phần II · Khuyến cáo Hành động Cần thiết
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold text-stone-900 mt-1">
-                {dossierId === 'wuhan'
+                {dossierId === 'public'
+                  ? 'Khuyến cáo Điều phối Ngũ Viện, Đệm Vàng +15% & Nâng HDI Vượt 0,910'
+                  : dossierId === 'wuhan'
                   ? 'Lộ trình Sản xuất Exoskeleton, Pin Niobium & KAN-SEN'
                   : dossierId === 'gdr'
                   ? 'Lộ trình Giữ vững & Nâng cấp Trục Nam Kinh – Berlin'
@@ -765,7 +881,9 @@ export default function App() {
                 Mô phỏng Quyết sách Ngự lâm
               </p>
               <h3 className="font-display text-2xl font-semibold text-stone-900 mt-1">
-                {dossierId === 'wuhan'
+                {dossierId === 'public'
+                  ? 'So sánh Ba Phương án Quản trị Ngũ Viện & Điều hành Kho Vàng 4.161+ Tấn'
+                  : dossierId === 'wuhan'
                   ? 'So sánh Ba Phương án Phân bổ Ngân sách Viện Vũ Hán'
                   : dossierId === 'gdr'
                   ? 'So sánh Ba Phương án Điều hành Quan hệ Nam Kinh – Berlin'
@@ -817,7 +935,9 @@ export default function App() {
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                     <div className="bg-[#FBF9F5] border border-stone-300 p-3.5">
                       <dt className="font-sans text-xs text-stone-500">
-                        {dossierId === 'wuhan'
+                        {dossierId === 'public'
+                          ? 'Chỉ số Phát triển & Bình đẳng'
+                          : dossierId === 'wuhan'
                           ? 'Hiệu quả Trang bị Exoskeleton'
                           : dossierId === 'gdr'
                           ? 'Gắn kết với CHDC Đức'
@@ -829,7 +949,9 @@ export default function App() {
                     </div>
                     <div className="bg-[#FBF9F5] border border-stone-300 p-3.5">
                       <dt className="font-sans text-xs text-stone-500">
-                        {dossierId === 'wuhan'
+                        {dossierId === 'public'
+                          ? 'Bản vị 28.100 CN¥ & Kho Vàng'
+                          : dossierId === 'wuhan'
                           ? 'Tiến độ Pin Niobium & KAN-SEN'
                           : dossierId === 'gdr'
                           ? 'Tác động lên Sườn Tây Nga'
@@ -899,7 +1021,9 @@ export default function App() {
             {bundle.meta.authority} · Hồ sơ {bundle.meta.documentRef}
           </span>
           <span>
-            Lưu hành nội bộ cho kịch bản địa chính trị Đế chế Trung Hoa (Kinh đô Nam Kinh · Hậu Nội chiến Mỹ 2022)
+            {dossierId === 'public'
+              ? 'Công báo Chính thức Trung Hoa Đế quốc (Chinese Empire) · Thủ đô Minh Đình · .cn / .中国 / .中國 / .hk'
+              : 'Lưu hành nội bộ cho kịch bản địa chính trị Đế chế Trung Hoa (Kinh đô Nam Kinh · Hậu Nội chiến Mỹ 2022)'}
           </span>
         </div>
       </footer>

@@ -42,9 +42,23 @@ import {
   WUHAN_RECOMMENDATIONS,
   WUHAN_STRATEGIC_POSTURES,
 } from '../data/wuhanBriefingData';
+import {
+  ADMIN_TIERS,
+  CORE_MINISTRIES,
+  FIVE_YUAN_ORGANS,
+  PUBLIC_ASSESSMENT_SECTIONS,
+  PUBLIC_BALANCE_METRICS,
+  PUBLIC_FACT_SHEET,
+  PUBLIC_PILLARS,
+  PUBLIC_PROFILE_META,
+  PUBLIC_RECOMMENDATIONS,
+  PUBLIC_STRATEGIC_POSTURES,
+  SPECIAL_AGENCIES,
+  STATE_LEADERSHIP,
+} from '../data/publicProfileData';
 import { MapActor } from '../components/StrategicMap';
 
-export type DossierId = 'asia' | 'gdr' | 'wuhan';
+export type DossierId = 'asia' | 'gdr' | 'wuhan' | 'public';
 
 interface DossierBundle {
   meta: typeof BRIEFING_META;
@@ -57,6 +71,17 @@ interface DossierBundle {
 }
 
 export function getDossierBundle(dossierId: DossierId): DossierBundle {
+  if (dossierId === 'public') {
+    return {
+      meta: PUBLIC_PROFILE_META,
+      actors: PUBLIC_PILLARS,
+      assessments: PUBLIC_ASSESSMENT_SECTIONS,
+      balance: PUBLIC_BALANCE_METRICS,
+      recommendations: PUBLIC_RECOMMENDATIONS,
+      postures: PUBLIC_STRATEGIC_POSTURES,
+      fileBase: 'Ho_So_04_Thong_Tin_Cong_Khai_Trung_Hoa_De_Quoc',
+    };
+  }
   if (dossierId === 'wuhan') {
     return {
       meta: WUHAN_BRIEFING_META,
@@ -308,7 +333,9 @@ export async function exportToDocx(
 
   // Metadata Table
   const metaRows =
-    dossierId === 'wuhan'
+    dossierId === 'public'
+      ? PUBLIC_FACT_SHEET.map((item) => [item.label, item.value])
+      : dossierId === 'wuhan'
       ? [
           ['Hệ thống lập báo cáo', `${bundle.meta.codename} (Hệ thống AI Quốc gia)`],
           ['Ngày lập hồ sơ', '09/03/2023 (Kiểm định Nội địa)'],
@@ -392,11 +419,156 @@ export async function exportToDocx(
     })
   );
 
+  if (dossierId === 'public') {
+    children.push(
+      makeSectionKicker('Phụ lục Định chế · Cơ cấu Nhà nước Trung Hoa Đế quốc'),
+      makeHeading1('Lãnh đạo Đỉnh, Ngũ Viện, 15 Bộ Cốt lõi, 4 Cấp Hành chính & Cơ quan Đặc biệt'),
+      makeHeading2('1. Tầng Lãnh đạo Đỉnh'),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            tableHeader: true,
+            children: ['Chức vị', 'Xưng hiệu', 'Người giữ chức', 'Thẩm quyền'].map(
+              (h) =>
+                new TableCell({
+                  shading: { type: ShadingType.CLEAR, fill: COLORS.warmBg },
+                  margins: { top: 80, bottom: 80, left: 90, right: 90 },
+                  borders: {
+                    top: { style: BorderStyle.SINGLE, size: 6, color: COLORS.ink },
+                    bottom: { style: BorderStyle.SINGLE, size: 6, color: COLORS.ink },
+                    left: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                    right: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                  },
+                  children: [
+                    new Paragraph({
+                      children: [
+                        new TextRun({ text: h, font: FONT_SANS, size: 18, bold: true, color: COLORS.ink }),
+                      ],
+                    }),
+                  ],
+                })
+            ),
+          }),
+          ...STATE_LEADERSHIP.map(
+            (role) =>
+              new TableRow({
+                children: [role.title, role.honorific, role.holder, role.mandate].map(
+                  (val, idx) =>
+                    new TableCell({
+                      margins: { top: 70, bottom: 70, left: 90, right: 90 },
+                      borders: {
+                        top: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                        bottom: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                        left: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                        right: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                      },
+                      children: [
+                        new Paragraph({
+                          children: [
+                            new TextRun({
+                              text: val,
+                              font: FONT_SANS,
+                              size: 18,
+                              bold: idx === 0,
+                              color: idx === 1 ? COLORS.crimson : COLORS.ink,
+                            }),
+                          ],
+                        }),
+                      ],
+                    })
+                ),
+              })
+          ),
+        ],
+      }),
+      makeHeading2('2. Cơ cấu Ngũ Viện (Five Yuan)'),
+      ...FIVE_YUAN_ORGANS.map((yuan) =>
+        makeBody(`${yuan.lead} — ${yuan.structure}. ${yuan.mandate}`, {
+          boldPrefix: `${yuan.index}. ${yuan.name}: `,
+          after: 80,
+        })
+      ),
+      makeHeading2('3. Mười lăm (15) Bộ Cốt lõi'),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            tableHeader: true,
+            children: ['STT', 'Tên tiếng Việt', 'Tên tiếng Anh', 'Phạm vi quản lý'].map(
+              (h) =>
+                new TableCell({
+                  shading: { type: ShadingType.CLEAR, fill: COLORS.warmBg },
+                  margins: { top: 80, bottom: 80, left: 90, right: 90 },
+                  borders: {
+                    top: { style: BorderStyle.SINGLE, size: 6, color: COLORS.ink },
+                    bottom: { style: BorderStyle.SINGLE, size: 6, color: COLORS.ink },
+                    left: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                    right: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                  },
+                  children: [
+                    new Paragraph({
+                      children: [
+                        new TextRun({ text: h, font: FONT_SANS, size: 18, bold: true, color: COLORS.ink }),
+                      ],
+                    }),
+                  ],
+                })
+            ),
+          }),
+          ...CORE_MINISTRIES.map(
+            (ministry) =>
+              new TableRow({
+                children: [ministry.index, ministry.viName, ministry.enName, ministry.domain].map(
+                  (val, idx) =>
+                    new TableCell({
+                      margins: { top: 65, bottom: 65, left: 90, right: 90 },
+                      borders: {
+                        top: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                        bottom: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                        left: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                        right: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                      },
+                      children: [
+                        new Paragraph({
+                          children: [
+                            new TextRun({
+                              text: val,
+                              font: FONT_SANS,
+                              size: 17,
+                              bold: idx === 1,
+                              color: idx === 0 ? COLORS.crimson : COLORS.ink,
+                            }),
+                          ],
+                        }),
+                      ],
+                    })
+                ),
+              })
+          ),
+        ],
+      }),
+      makeHeading2('4. Bốn (4) Cấp Hành chính & Hai (2) Cơ quan Đặc biệt'),
+      ...ADMIN_TIERS.map((tier) =>
+        makeBullet(`${tier.tier}: ${tier.unit} (${tier.headTitle}) — ${tier.scope}`)
+      ),
+      ...SPECIAL_AGENCIES.map((agency) =>
+        makeCalloutBox(`${agency.name} · ${agency.status}`, agency.mandate)
+      )
+    );
+  }
+
   // Phần I: Đánh giá
   children.push(
-    makeSectionKicker('Phần I · Đánh giá Tình hình Hiện tại'),
+    makeSectionKicker(
+      dossierId === 'public'
+        ? 'Phần I · Phân tích Hồ sơ Công khai Quốc gia'
+        : 'Phần I · Đánh giá Tình hình Hiện tại'
+    ),
     makeHeading1(
-      dossierId === 'wuhan'
+      dossierId === 'public'
+        ? 'Ngũ Viện Minh Đình, Kinh tế 49,26T PPP (Gini 27,6 · HDI 0,894) & Kho Vàng 4.161+ Tấn'
+        : dossierId === 'wuhan'
         ? 'Kiểm định Kỹ thuật tại Viện Nghiên cứu Robot học Quốc gia (Cách Vũ Hán 37 km)'
         : dossierId === 'gdr'
         ? 'Đánh giá Quan hệ Chiến lược Toàn diện Nam Kinh – Berlin'
@@ -430,16 +602,20 @@ export async function exportToDocx(
     }
   }
 
-  // Phần II: Hồ sơ Chủ thể / Hạng mục R&D
+  // Phần II: Hồ sơ Chủ thể / Hạng mục R&D / Trụ cột Công khai
   children.push(
     makeHairlineDivider(),
     makeSectionKicker(
-      dossierId === 'wuhan'
+      dossierId === 'public'
+        ? 'Phần II · Năm Trụ cột Thông tin Công khai Quốc gia'
+        : dossierId === 'wuhan'
         ? 'Phần II · Hồ sơ Hạng mục Nghiên cứu & Sản xuất'
         : 'Phần II · Hồ sơ Chủ thể Địa chính trị'
     ),
     makeHeading1(
-      dossierId === 'wuhan'
+      dossierId === 'public'
+        ? 'Chi tiết Định chế, Nhân khẩu, Kinh tế và Bản vị Vàng Hoàng Long Tệ'
+        : dossierId === 'wuhan'
         ? 'Chi tiết Từng Dự án tại Tổ hợp Vũ Hán (09/03/2023)'
         : 'Phân tích Động thái Từng Quốc gia & Mặt trận'
     )
@@ -466,7 +642,9 @@ export async function exportToDocx(
     }
     children.push(
       makeCalloutBox(
-        dossierId === 'wuhan'
+        dossierId === 'public'
+          ? 'Ý nghĩa Hiến định & Vị thế Quốc tế'
+          : dossierId === 'wuhan'
           ? 'Kết luận Triển khai của Instance Two'
           : 'Đòn bẩy của Đế chế Trung Hoa (Nam Kinh)',
         actor.imperialLeverage
@@ -477,7 +655,16 @@ export async function exportToDocx(
 
   // Phần III: Bảng Cân đối
   const tableHeaders =
-    dossierId === 'wuhan'
+    dossierId === 'public'
+      ? [
+          'Hạng mục Công khai',
+          'Thông số Chính thức',
+          'Chỉ số Quy đổi / Chuẩn hóa',
+          'Giá trị Cốt lõi',
+          'Trạng thái / Biến số',
+          'Định hướng Công báo',
+        ]
+      : dossierId === 'wuhan'
       ? [
           'Hạng mục / Đề án',
           'Trình độ Công nghệ',
@@ -499,7 +686,9 @@ export async function exportToDocx(
     makeHairlineDivider(),
     makeSectionKicker('Phần III · Bảng Tổng hợp Tương quan'),
     makeHeading1(
-      dossierId === 'wuhan'
+      dossierId === 'public'
+        ? 'Bảng Tổng hợp Chỉ số Công khai Trung Hoa Đế quốc (Chinese Empire)'
+        : dossierId === 'wuhan'
         ? 'Bảng Mức độ Sẵn sàng Sản xuất & Rủi ro Kỹ thuật (09/03/2023)'
         : 'Cân đối Lực lượng & Xu hướng Chuyển dịch (Tháng 12/2022)'
     ),
@@ -580,7 +769,11 @@ export async function exportToDocx(
   children.push(
     makeHairlineDivider(),
     makeSectionKicker('Phần IV · Khuyến cáo Hành động Cần thiết'),
-    makeHeading1('Lộ trình Hành động Chiến lược cho Triều đình Nam Kinh')
+    makeHeading1(
+      dossierId === 'public'
+        ? 'Khuyến cáo Điều phối Ngũ Viện, Đệm Vàng +15% & Nâng HDI Vượt 0,910'
+        : 'Lộ trình Hành động Chiến lược cho Triều đình Nam Kinh'
+    )
   );
 
   for (const rec of bundle.recommendations) {
@@ -664,7 +857,10 @@ export async function exportToDocx(
                 alignment: AlignmentType.RIGHT,
                 children: [
                   new TextRun({
-                    text: `${bundle.meta.codename.toUpperCase()}  ·  ${bundle.meta.documentRef}  ·  TRIỀU ĐÌNH NAM KINH`,
+                    text:
+                      dossierId === 'public'
+                        ? `CÔNG BÁO QUỐC GIA  ·  ${bundle.meta.documentRef}  ·  MINH ĐÌNH · CHINESE EMPIRE`
+                        : `${bundle.meta.codename.toUpperCase()}  ·  ${bundle.meta.documentRef}  ·  TRIỀU ĐÌNH NAM KINH`,
                     font: FONT_SANS,
                     size: 16,
                     color: COLORS.muted,
@@ -714,6 +910,45 @@ export function buildMarkdownText(
     `> **Hồ sơ:** \`${bundle.meta.documentRef}\` · **Cơ quan:** ${bundle.meta.authority} · **Bối cảnh:** ${bundle.meta.periodCovered}`,
     `> **Phân loại:** ${bundle.meta.classification}`,
     '',
+    ...(dossierId === 'public'
+      ? [
+          '## Bảng Thông số Công khai Chính thức',
+          '',
+          '| Hạng mục | Thông số Chính thức | Ghi chú |',
+          '| :--- | :--- | :--- |',
+          ...PUBLIC_FACT_SHEET.map((item) => `| **${item.label}** | ${item.value} | ${item.subtext} |`),
+          '',
+          '## Cơ cấu Nhà nước: Lãnh đạo Đỉnh, Ngũ Viện, 15 Bộ, 4 Cấp Hành chính & Cơ quan Đặc biệt',
+          '',
+          '### Tầng Lãnh đạo Đỉnh',
+          '',
+          '| Chức vị | Xưng hiệu | Người giữ chức | Thẩm quyền |',
+          '| :--- | :--- | :--- | :--- |',
+          ...STATE_LEADERSHIP.map(
+            (r) => `| **${r.title}** | ${r.honorific} | ${r.holder} | ${r.mandate} |`
+          ),
+          '',
+          '### Ngũ Viện (Five Yuan)',
+          '',
+          ...FIVE_YUAN_ORGANS.map(
+            (y) => `- **${y.index}. ${y.name}** (*${y.lead}*): ${y.structure}. ${y.mandate}`
+          ),
+          '',
+          '### Mười lăm (15) Bộ Cốt lõi',
+          '',
+          '| STT | Bộ (Tiếng Việt) | Bộ (Tiếng Anh) | Lĩnh vực |',
+          '| :--- | :--- | :--- | :--- |',
+          ...CORE_MINISTRIES.map(
+            (m) => `| ${m.index} | **${m.viName}** | ${m.enName} | ${m.domain} |`
+          ),
+          '',
+          '### 4 Cấp Hành chính & 2 Cơ quan Đặc biệt',
+          '',
+          ...ADMIN_TIERS.map((t) => `- **${t.tier}:** ${t.unit} (${t.headTitle}) — ${t.scope}`),
+          ...SPECIAL_AGENCIES.map((a) => `- **${a.name}** (*${a.status}*): ${a.mandate}`),
+          '',
+        ]
+      : []),
     '## Tóm tắt Điều hành',
     '',
     bundle.meta.leadDeck,
@@ -733,7 +968,9 @@ export function buildMarkdownText(
   }
 
   const part2Title =
-    dossierId === 'wuhan'
+    dossierId === 'public'
+      ? '## Phần II. Năm Trụ cột Thông tin Công khai Quốc gia'
+      : dossierId === 'wuhan'
       ? '## Phần II. Hồ sơ Hạng mục Nghiên cứu & Sản xuất'
       : '## Phần II. Hồ sơ Các Chủ thể Khu vực';
 
@@ -749,11 +986,17 @@ export function buildMarkdownText(
     for (const sig of actor.keySignals) {
       lines.push(`- ${sig}`);
     }
-    lines.push('', `> **Đòn bẩy của Đế chế Trung Hoa:** ${actor.imperialLeverage}`, '');
+    lines.push(
+      '',
+      `> **${dossierId === 'public' ? 'Ý nghĩa Hiến định & Vị thế Quốc tế' : 'Đòn bẩy của Đế chế Trung Hoa'}:** ${actor.imperialLeverage}`,
+      ''
+    );
   }
 
   const mdTableHeader =
-    dossierId === 'wuhan'
+    dossierId === 'public'
+      ? '| Hạng mục Công khai | Thông số Chính thức | Chỉ số Quy đổi / Chuẩn hóa | Giá trị Cốt lõi | Trạng thái / Biến số | Định hướng Công báo |'
+      : dossierId === 'wuhan'
       ? '| Hạng mục / Đề án | Trình độ Công nghệ | Chỉ số Sẵn sàng | Chuỗi cung ứng | Rủi ro Kỹ thuật | Quyết sách Ưu tiên |'
       : '| Chủ thể | Thế trận Hiện tại | Chỉ số Quân sự | Đòn bẩy Kinh tế | Nguy cơ Chuyển dịch | Ưu tiên Chiến lược |';
 
