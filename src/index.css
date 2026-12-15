@@ -1,25 +1,34 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Playfair Display", Georgia, serif;
-  --font-serif: "Source Serif 4", Georgia, serif;
+  --font-display: "Chakra Petch", "Plus Jakarta Sans", -apple-system, sans-serif;
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-serif: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
-    background-color: #FBF9F5;
-    color: #1C1917;
-    font-family: var(--font-serif);
+    background-color: #07090F;
+    color: #E2E8F0;
+    font-family: var(--font-sans);
+    letter-spacing: 0.01em;
     -webkit-font-smoothing: antialiased;
+    color-scheme: dark;
   }
 
   ::selection {
-    background-color: #991B1B;
-    color: #FBF9F5;
+    background-color: #9333EA;
+    color: #FAF5FF;
   }
+}
+
+.cyber-grid-surface {
+  background-image:
+    linear-gradient(to right, rgba(168, 85, 247, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
 @media print {
@@ -27,8 +36,16 @@
   .no-print {
     display: none !important;
   }
+  html,
   body {
     background-color: #FFFFFF !important;
-    color: #000000 !important;
+    color: #0F172A !important;
+    color-scheme: light !important;
+  }
+  * {
+    background-color: transparent !important;
+    color: #0F172A !important;
+    border-color: #CBD5E1 !important;
+    box-shadow: none !important;
   }
 }

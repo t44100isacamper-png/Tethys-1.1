@@ -18,9 +18,9 @@ export interface GdrTheaterActor extends Omit<TheaterActor, 'id'> {
 }
 
 export const GDR_BRIEFING_META = {
-  codename: 'Instance Two',
+  codename: 'Amethyst Adaptive Intelligence System',
   authority: 'Viện Cơ mật Hoàng gia Nam Kinh · Bộ Tổng tham mưu Đế chế Trung Hoa',
-  documentRef: 'MẬT-T2/2022-12C',
+  documentRef: 'MẬT-AMETHYST/2022-12C',
   periodCovered: 'Hậu Nội chiến Hoa Kỳ (T1–T12/2022)',
   classification: 'Tối mật Hoàng gia · Chuyên đề Quan hệ Chiến lược Toàn diện Nam Kinh – Berlin',
   title:
@@ -149,7 +149,7 @@ export const GDR_ASSESSMENT_SECTIONS: AssessmentSection[] = [
         heading: 'Giá trị biểu tượng sống còn cho Triều đình Nam Kinh',
         detail:
           'Trong bối cảnh Nhật Bản và Triều Tiên đang dao động vì mâu thuẫn ý thức hệ với chế độ quân chủ Nam Kinh, mối quan hệ bền chặt với CHDC Đức — quốc gia cộng sản có trình độ phát triển cao nhất thế giới — là bằng chứng thuyết phục nhất cho thấy Triều đình hoàn toàn có thể hợp tác bình đẳng, tôn trọng lẫn nhau với các nước xã hội chủ nghĩa.',
-        evidence: 'Instance Two ghi nhận truyền thông Nhật Bản thường xuyên dẫn mô hình hợp tác Berlin – Nam Kinh làm chuẩn mực tham chiếu.',
+        evidence: 'Amethyst Adaptive Intelligence System ghi nhận truyền thông Nhật Bản thường xuyên dẫn mô hình hợp tác Berlin – Nam Kinh làm chuẩn mực tham chiếu.',
       },
     ],
   },
@@ -176,7 +176,7 @@ export const GDR_ASSESSMENT_SECTIONS: AssessmentSection[] = [
         heading: 'Giá trị quân sự gián tiếp: Giam chân Sườn Tây Tân Liên Xô',
         detail:
           'Chỉ cần CHDC Đức giữ lập trường trung lập vũ trang độc lập và duy trì quan hệ chiến lược toàn diện với Nam Kinh, Bộ Tổng tham mưu Tân Liên Xô bắt buộc phải giữ ít nhất 40% lực lượng tinh nhuệ tại Mặt trận phía Tây, không thể dồn toàn lực uy hiếp vùng Đông Bắc Trung Hoa hay hậu thuẫn quân sự cho Nhật – Triều.',
-        evidence: 'Mô phỏng của Instance Two cho thấy nếu Berlin ngả sang đồng minh quân sự với Moskva, áp lực quân sự lên biên giới phía Bắc Trung Hoa sẽ tăng vọt 55% trong vòng 6 tháng.',
+        evidence: 'Mô phỏng của Hệ thống Amethyst cho thấy nếu Berlin ngả sang đồng minh quân sự với Moskva, áp lực quân sự lên biên giới phía Bắc Trung Hoa sẽ tăng vọt 55% trong vòng 6 tháng.',
       },
     ],
   },
@@ -261,12 +261,12 @@ export const GDR_RECOMMENDATIONS: RecommendationItem[] = [
     horizon: 'short',
     horizonLabel: 'Ngắn hạn · 0–3 Tháng',
     code: 'ĐỨC-02',
-    title: 'Thiết lập Kênh Tham vấn Tình báo Chiến lược Hai Sườn (Instance Two – Berlin)',
+    title: 'Thiết lập Kênh Tham vấn Tình báo Chiến lược Hai Sườn (Amethyst – Berlin)',
     target: 'Bộ Quốc phòng & Tình báo Đối ngoại CHDC Đức',
     objective:
       'Phối hợp ngầm giữa Nam Kinh và Berlin nhằm theo dõi và kiềm chế khả năng Tân Liên Xô chuyển quân từ châu Âu sang Viễn Đông.',
     execution: [
-      'Chia sẻ định kỳ dữ liệu trinh sát vệ tinh của Instance Two về các sư đoàn cơ giới và kho tên lửa Tân Liên Xô dọc dãy Ural và vùng Viễn Đông để chứng minh sự minh bạch chiến lược.',
+      'Chia sẻ định kỳ dữ liệu trinh sát vệ tinh của Amethyst Adaptive Intelligence System về các sư đoàn cơ giới và kho tên lửa Tân Liên Xô dọc dãy Ural và vùng Viễn Đông để chứng minh sự minh bạch chiến lược.',
       'Ký biên bản ghi nhớ tôn trọng tuyệt đối chủ quyền và thể chế xã hội chủ nghĩa của CHDC Đức, bác bỏ mọi tin đồn từ QTCS rằng Nam Kinh có ý đồ can thiệp chính trị tại châu Âu.',
       'Thống nhất cơ chế cảnh báo sớm nếu Tân Liên Xô gia tăng áp lực quân sự hoặc đóng băng đường ống năng lượng với Berlin.',
     ],
@@ -344,7 +344,7 @@ export const GDR_RECOMMENDATIONS: RecommendationItem[] = [
 export const GDR_STRATEGIC_POSTURES: StrategicPosture[] = [
   {
     id: 'wedge',
-    name: 'Phương án A · Trục Công nghiệp – Kiềm chế Hai Sườn (Khuyến nghị của Instance Two)',
+    name: 'Phương án A · Trục Công nghiệp – Kiềm chế Hai Sườn (Khuyến nghị của Hệ thống Amethyst)',
     tagline: 'Thay thế thị trường Mỹ cho Berlin · Mở hành lang Trung Á · Giữ Đức làm đối trọng sườn Tây Moskva',
     description:
       'Dùng toàn lực thị trường hạ lưu Trường Giang (Nam Kinh), hệ sinh thái chip EUV, nguồn đất hiếm và cơ chế thanh toán song phương để lấp đầy khoảng trống xuất khẩu Bắc Mỹ của CHDC Đức, đồng thời xây dựng hành lang vận tải xuyên Caspi né Tân Liên Xô và phối hợp tình báo hai sườn.',

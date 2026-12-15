@@ -10,15 +10,15 @@ export const WUHAN_FACILITY_IMAGE = '/assets/aistudio/IMG_0015_03adeff8.webp';
 export const WUHAN_KANSEN_IMAGE = '/assets/aistudio/image_14a9847e.png';
 
 export const WUHAN_BRIEFING_META = {
-  codename: 'Instance Two',
+  codename: 'Amethyst Adaptive Intelligence System',
   authority: 'Viện Cơ mật Hoàng gia Nam Kinh · Cục Thanh tra Kỹ thuật Quốc phòng',
-  documentRef: 'MẬT-T2/2023-03A',
+  documentRef: 'MẬT-AMETHYST/2023-03A',
   periodCovered: 'Ngày 09 tháng 03 năm 2023',
   classification: 'Tối mật Nội địa · Báo cáo Kiểm định Tổ hợp Vũ Hán – Nam Kinh',
   title:
     'Kiểm định Tiến độ Sản xuất Exoskeleton, Armed Exosuit, Pin Niobium Kế nhiệm LTO và Dự án KAN-SEN tại Viện Nghiên cứu Robot học Quốc gia',
   leadDeck:
-    'Báo cáo thanh tra kỹ thuật lập ngày 09/03/2023 tại cơ sở Viện Nghiên cứu Robot học Quốc gia (tọa lạc tại vùng đồi cách Vũ Hán 37 km, kết nối trực tiếp hành lang Trường Giang về Kinh đô Nam Kinh). Trước áp lực răn đe đa hướng hậu Nội chiến Hoa Kỳ 2022, Instance Two đánh giá mức độ sẵn sàng đưa vào dây chuyền sản xuất của ba mũi nhọn cơ giới hóa bộ binh và nguồn năng lượng thế hệ mới.',
+    'Báo cáo thanh tra kỹ thuật lập ngày 09/03/2023 tại cơ sở Viện Nghiên cứu Robot học Quốc gia (tọa lạc tại vùng đồi cách Vũ Hán 37 km, kết nối trực tiếp hành lang Trường Giang về Kinh đô Nam Kinh). Trước áp lực răn đe đa hướng hậu Nội chiến Hoa Kỳ 2022, Amethyst Adaptive Intelligence System đánh giá mức độ sẵn sàng đưa vào dây chuyền sản xuất của ba mũi nhọn cơ giới hóa bộ binh và nguồn năng lượng thế hệ mới.',
 };
 
 export const WUHAN_PROGRAMS: MapActor[] = [
@@ -178,7 +178,7 @@ export const WUHAN_ASSESSMENT_SECTIONS: AssessmentSection[] = [
         heading: 'Hiệu quả Chi phí và Học thuyết Sử dụng',
         detail:
           'Với đơn giá nguyên mẫu hiện tại gấp 4,2 lần trang bị cho cả một đại đội bộ binh mặc Armed Exosuit, KAN-SEN không nhằm thay thế đại trà lực lượng tăng – thiết giáp trên đồng bằng phía Bắc trước Tân Liên Xô. Giá trị thực sự của KAN-SEN nằm ở các mũi đột kích hỏa lực xe tăng trên địa hình chia cắt phức tạp (đô thị hóa dày đặc, đánh chiếm cầu cảng và phòng tuyến rừng núi).',
-        evidence: 'Instance Two tính toán tỷ suất chi phí/hiệu quả chỉ dương khi triển khai KAN-SEN ở quy mô phân đội tinh nhuệ 12–24 tổ hợp.',
+        evidence: 'Amethyst Adaptive Intelligence System tính toán tỷ suất chi phí/hiệu quả chỉ dương khi triển khai KAN-SEN ở quy mô phân đội tinh nhuệ 12–24 tổ hợp.',
       },
     ],
   },
@@ -247,7 +247,7 @@ export const WUHAN_RECOMMENDATIONS: RecommendationItem[] = [
     objective:
       'Nâng tỷ lệ sản phẩm đạt chuẩn của dây chuyền pilot pin Niobium từ 67% lên tối thiểu 92% trong năm 2023 để mở khóa đồng thời Armed Exosuit và KAN-SEN.',
     execution: [
-      'Tích hợp cảm biến kiểm lỗi quang học siêu chính xác nội địa và thuật toán hiệu chỉnh tham số của Instance Two (chạy trên cụm chip EUV) trực tiếp vào dây chuyền phủ điện cực chân không tại Vũ Hán.',
+      'Tích hợp cảm biến kiểm lỗi quang học siêu chính xác nội địa và thuật toán hiệu chỉnh tham số của Hệ thống Amethyst (chạy trên cụm chip EUV) trực tiếp vào dây chuyền phủ điện cực chân không tại Vũ Hán.',
       'Tái phân bổ 45% ngân sách R&D bổ sung của Viện về tổ hợp tinh luyện Oxit Niobium – Wolfram công suất cao.',
       'Thiết lập chu trình kiểm thử an toàn đạn đạo tự động hóa 24/7 để bảo đảm mọi lô pin Niobium công nghiệp giữ độ an toàn ngang bằng LTO.',
     ],
@@ -315,7 +315,7 @@ export const WUHAN_RECOMMENDATIONS: RecommendationItem[] = [
     execution: [
       'Đóng băng vô thời hạn dự án KAN-SEN, chuyển toàn bộ nhân lực kỹ thuật từ hầm B2 sang đẩy công suất tối đa dây chuyền Armed Exosuit.',
       'Triển khai biến thể "LTO+ nén áp suất" (tăng nhẹ dung lượng lên 105 Wh/kg) kết hợp xe tiếp tế sạc nhanh 6 phút đi sát đội hình bộ binh.',
-      'Di tán phần lõi dữ liệu thiết kế Instance Two và các khuôn mẫu pin Niobium từ Vũ Hán về các hầm trú ẩn công nghiệp gần Kinh đô Nam Kinh.',
+      'Di tán phần lõi dữ liệu thiết kế Amethyst Adaptive Intelligence System và các khuôn mẫu pin Niobium từ Vũ Hán về các hầm trú ẩn công nghiệp gần Kinh đô Nam Kinh.',
     ],
     riskTradeoff:
       'Chấp nhận hiệu năng bộ giáp ở mức trung bình để đổi lấy số lượng áp đảo tức thời ngoài chiến trường.',

@@ -79,7 +79,7 @@ export function getDossierBundle(dossierId: DossierId): DossierBundle {
       balance: PUBLIC_BALANCE_METRICS,
       recommendations: PUBLIC_RECOMMENDATIONS,
       postures: PUBLIC_STRATEGIC_POSTURES,
-      fileBase: 'Ho_So_04_Thong_Tin_Cong_Khai_Trung_Hoa_De_Quoc',
+      fileBase: 'Amethyst_AIS_Ho_So_04_Thong_Tin_Cong_Khai_Trung_Hoa_De_Quoc',
     };
   }
   if (dossierId === 'wuhan') {
@@ -90,7 +90,7 @@ export function getDossierBundle(dossierId: DossierId): DossierBundle {
       balance: WUHAN_BALANCE_METRICS,
       recommendations: WUHAN_RECOMMENDATIONS,
       postures: WUHAN_STRATEGIC_POSTURES,
-      fileBase: 'Instance_Two_Bao_Cao_Vien_Robot_Vu_Han_09_03_2023',
+      fileBase: 'Amethyst_AIS_Bao_Cao_Vien_Robot_Vu_Han_09_03_2023',
     };
   }
   if (dossierId === 'gdr') {
@@ -101,7 +101,7 @@ export function getDossierBundle(dossierId: DossierId): DossierBundle {
       balance: GDR_BALANCE_METRICS,
       recommendations: GDR_RECOMMENDATIONS,
       postures: GDR_STRATEGIC_POSTURES,
-      fileBase: 'Instance_Two_Bao_Cao_Trung_Hoa_CHDC_Duc',
+      fileBase: 'Amethyst_AIS_Bao_Cao_Trung_Hoa_CHDC_Duc',
     };
   }
   return {
@@ -111,19 +111,19 @@ export function getDossierBundle(dossierId: DossierId): DossierBundle {
     balance: BALANCE_METRICS,
     recommendations: RECOMMENDATIONS,
     postures: STRATEGIC_POSTURES,
-    fileBase: 'Instance_Two_Bao_Cao_Dia_Chinh_Tri_Nam_Kinh',
+    fileBase: 'Amethyst_AIS_Bao_Cao_Dia_Chinh_Tri_Nam_Kinh',
   };
 }
 
 const COLORS = {
-  crimson: '991B1B',
-  ink: '1C1917',
-  muted: '57534E',
-  border: 'D6CEBE',
-  warmBg: 'F2EDE4',
+  crimson: '6D28D9',
+  ink: '0F172A',
+  muted: '475569',
+  border: 'CBD5E1',
+  warmBg: 'F5F3FF',
 };
 
-const FONT_SERIF = 'Georgia';
+const FONT_SERIF = 'Segoe UI';
 const FONT_SANS = 'Calibri';
 
 function triggerDownload(blob: Blob, filename: string) {
@@ -337,7 +337,7 @@ export async function exportToDocx(
       ? PUBLIC_FACT_SHEET.map((item) => [item.label, item.value])
       : dossierId === 'wuhan'
       ? [
-          ['Hệ thống lập báo cáo', `${bundle.meta.codename} (Hệ thống AI Quốc gia)`],
+          ['Hệ thống lập báo cáo', `${bundle.meta.codename} (-An Imperial General Intelligence System-)`],
           ['Ngày lập hồ sơ', '09/03/2023 (Kiểm định Nội địa)'],
           ['Cơ sở được thanh tra', 'Viện Nghiên cứu Robot học Quốc gia (Cách Vũ Hán 37 km)'],
           ['Phân loại bảo mật', bundle.meta.classification],
@@ -345,14 +345,14 @@ export async function exportToDocx(
         ]
       : dossierId === 'gdr'
       ? [
-          ['Hệ thống lập báo cáo', `${bundle.meta.codename} (Hệ thống AI Quốc gia)`],
+          ['Hệ thống lập báo cáo', `${bundle.meta.codename} (-An Imperial General Intelligence System-)`],
           ['Trung tâm quyền lực', 'Triều đình Quân chủ Chuyên chế · Kinh đô Nam Kinh'],
           ['Đối tác trọng tâm', 'Cộng hòa Dân chủ Đức (Đức Thống nhất tại Berlin)'],
           ['Phân loại bảo mật', bundle.meta.classification],
           ['Trục thách thức', 'Quá cảnh Tân Liên Xô & Cổ chai Hàng hải Biển Nam'],
         ]
       : [
-          ['Hệ thống lập báo cáo', `${bundle.meta.codename} (Hệ thống AI Quốc gia)`],
+          ['Hệ thống lập báo cáo', `${bundle.meta.codename} (-An Imperial General Intelligence System-)`],
           ['Trung tâm quyền lực', 'Triều đình Quân chủ Chuyên chế · Kinh đô Nam Kinh'],
           ['Phân loại bảo mật', bundle.meta.classification],
           ['Trọng tâm khủng hoảng', 'Nhật Bản & Triều Tiên (tự chủ) rã băng quan hệ với QTCS'],
@@ -645,7 +645,7 @@ export async function exportToDocx(
         dossierId === 'public'
           ? 'Ý nghĩa Hiến định & Vị thế Quốc tế'
           : dossierId === 'wuhan'
-          ? 'Kết luận Triển khai của Instance Two'
+          ? 'Kết luận Triển khai của Hệ thống Amethyst'
           : 'Đòn bẩy của Đế chế Trung Hoa (Nam Kinh)',
         actor.imperialLeverage
       ),
@@ -859,8 +859,8 @@ export async function exportToDocx(
                   new TextRun({
                     text:
                       dossierId === 'public'
-                        ? `CÔNG BÁO QUỐC GIA  ·  ${bundle.meta.documentRef}  ·  MINH ĐÌNH · CHINESE EMPIRE`
-                        : `${bundle.meta.codename.toUpperCase()}  ·  ${bundle.meta.documentRef}  ·  TRIỀU ĐÌNH NAM KINH`,
+                        ? `AMETHYST AIS  ·  ${bundle.meta.documentRef}  ·  MINH ĐÌNH · CHINESE EMPIRE`
+                        : `AMETHYST ADAPTIVE INTELLIGENCE SYSTEM  ·  ${bundle.meta.documentRef}  ·  TRIỀU ĐÌNH NAM KINH`,
                     font: FONT_SANS,
                     size: 16,
                     color: COLORS.muted,
@@ -907,6 +907,7 @@ export function buildMarkdownText(
   const lines: string[] = [
     `# ${bundle.meta.title}`,
     '',
+    `> **Hệ thống:** Amethyst Adaptive Intelligence System (*-An Imperial General Intelligence System-*)`,
     `> **Hồ sơ:** \`${bundle.meta.documentRef}\` · **Cơ quan:** ${bundle.meta.authority} · **Bối cảnh:** ${bundle.meta.periodCovered}`,
     `> **Phân loại:** ${bundle.meta.classification}`,
     '',

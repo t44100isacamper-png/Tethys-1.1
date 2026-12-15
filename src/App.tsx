@@ -92,32 +92,32 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FBF9F5] text-stone-900">
+    <div className="min-h-screen bg-[#07090F] text-slate-200">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur-sm border-b border-stone-300">
+      <header className="sticky top-0 z-30 bg-[#07090F]/95 backdrop-blur-md border-b border-[#242D42]">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-8">
           {/* Zone 1: Single-element Brand Wordmark */}
           <a
             href="#top"
-            className="font-display text-xl font-semibold tracking-tight text-stone-900 whitespace-nowrap shrink-0"
+            className="font-display text-base sm:text-lg font-semibold tracking-wide text-slate-50 hover:text-[#C084FC] transition-colors whitespace-nowrap shrink-0 truncate max-w-[260px] sm:max-w-none"
           >
-            Instance Two
+            Amethyst Adaptive Intelligence System
           </a>
 
           {/* Zone 2: 4 Concise Single-Line Navigation Links */}
           <nav
             aria-label="Điều hướng hồ sơ"
-            className="hidden md:flex items-center gap-7 font-sans text-sm font-medium text-stone-600"
+            className="hidden lg:flex items-center gap-7 font-sans text-sm font-medium text-slate-400"
           >
             <a
               href="#tong-quan"
-              className="hover:text-stone-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               Tổng quan
             </a>
             <a
               href="#ban-do"
-              className="hover:text-stone-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               {dossierId === 'public'
                 ? 'Niên giám công khai'
@@ -127,13 +127,13 @@ export default function App() {
             </a>
             <a
               href="#danh-gia"
-              className="hover:text-stone-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               Đánh giá chi tiết
             </a>
             <a
               href="#khuyen-cao"
-              className="hover:text-stone-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               Khuyến cáo
             </a>
@@ -145,7 +145,7 @@ export default function App() {
               type="button"
               onClick={handleDownloadDocx}
               disabled={exportingDocx}
-              className="inline-flex items-center gap-2 px-4 py-2 font-sans text-xs font-medium text-[#FBF9F5] bg-[#991B1B] hover:bg-[#7F1D1D] disabled:opacity-60 transition-colors rounded-sm whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#991B1B]"
+              className="inline-flex items-center gap-2 px-4 py-2 font-sans text-xs font-medium text-[#FAF5FF] bg-[#9333EA] hover:bg-[#7E22CE] disabled:opacity-60 transition-colors rounded-xs whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C084FC]"
             >
               <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{exportingDocx ? 'Đang xuất...' : 'Tải file Word (.docx)'}</span>
@@ -155,19 +155,24 @@ export default function App() {
       </header>
 
       <main id="top" className="max-w-6xl mx-auto px-6 py-10 space-y-20">
-        {/* Dossier Switcher Toolbar (Below Fold / Inside Main Workspace) */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-stone-300 no-print">
-          <div className="space-y-0.5">
-            <p className="font-sans text-xs uppercase tracking-widest text-stone-500">
-              Kho Lưu trữ Chuyên đề Hoàng gia (12/2022 – 03/2023)
-            </p>
-            <p className="font-serif text-sm text-stone-700">
-              Chọn hồ sơ để đọc đánh giá chi tiết, mô phỏng quyết sách và xuất văn bản
+        {/* Imperial General Intelligence Identity Banner & Dossier Switcher */}
+        <div className="border border-[#242D42] bg-[#0D111C] cyber-grid-surface p-6 space-y-6 no-print">
+          <div className="flex flex-wrap items-end justify-between gap-6 pb-5 border-b border-[#242D42]">
+            <div className="space-y-1.5">
+              <p className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-slate-50 leading-tight">
+                Amethyst Adaptive Intelligence System
+              </p>
+              <p className="font-mono text-xs sm:text-sm tracking-[0.18em] text-[#C084FC] font-medium">
+                -An Imperial General Intelligence System-
+              </p>
+            </div>
+            <p className="font-sans text-xs text-slate-400 max-w-md">
+              Kho Lưu trữ Chuyên đề Hoàng gia (12/2022 – 03/2023) · Chọn hồ sơ để truy xuất dữ liệu, mô phỏng quyết sách và xuất văn bản
             </p>
           </div>
 
           <div
-            className="flex flex-wrap items-center gap-1 p-1 bg-[#EBE6DF] border border-stone-300 rounded-sm"
+            className="flex flex-wrap items-center gap-1.5 p-1.5 bg-[#07090F] border border-[#242D42] rounded-xs"
             role="tablist"
             aria-label="Chọn hồ sơ báo cáo"
           >
@@ -176,10 +181,10 @@ export default function App() {
               role="tab"
               aria-selected={dossierId === 'public'}
               onClick={() => handleSwitchDossier('public')}
-              className={`px-3.5 py-2 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3.5 py-2 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs ${
                 dossierId === 'public'
-                  ? 'bg-[#FBF9F5] text-stone-900 shadow-xs'
-                  : 'text-stone-600 hover:text-stone-900'
+                  ? 'bg-[#9333EA] text-[#FAF5FF]'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-[#131929]'
               }`}
             >
               Hồ sơ 04 · Công khai Trung Hoa Đế quốc
@@ -189,10 +194,10 @@ export default function App() {
               role="tab"
               aria-selected={dossierId === 'wuhan'}
               onClick={() => handleSwitchDossier('wuhan')}
-              className={`px-3.5 py-2 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3.5 py-2 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs ${
                 dossierId === 'wuhan'
-                  ? 'bg-[#FBF9F5] text-stone-900 shadow-xs'
-                  : 'text-stone-600 hover:text-stone-900'
+                  ? 'bg-[#9333EA] text-[#FAF5FF]'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-[#131929]'
               }`}
             >
               Hồ sơ 03 · Viện Robot Vũ Hán (09/03/2023)
@@ -202,10 +207,10 @@ export default function App() {
               role="tab"
               aria-selected={dossierId === 'gdr'}
               onClick={() => handleSwitchDossier('gdr')}
-              className={`px-3.5 py-2 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3.5 py-2 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs ${
                 dossierId === 'gdr'
-                  ? 'bg-[#FBF9F5] text-stone-900 shadow-xs'
-                  : 'text-stone-600 hover:text-stone-900'
+                  ? 'bg-[#9333EA] text-[#FAF5FF]'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-[#131929]'
               }`}
             >
               Hồ sơ 02 · Trung Hoa – CHDC Đức
@@ -215,10 +220,10 @@ export default function App() {
               role="tab"
               aria-selected={dossierId === 'asia'}
               onClick={() => handleSwitchDossier('asia')}
-              className={`px-3.5 py-2 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3.5 py-2 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs ${
                 dossierId === 'asia'
-                  ? 'bg-[#FBF9F5] text-stone-900 shadow-xs'
-                  : 'text-stone-600 hover:text-stone-900'
+                  ? 'bg-[#9333EA] text-[#FAF5FF]'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-[#131929]'
               }`}
             >
               Hồ sơ 01 · Đông Á (Nhật – Triều &amp; QTCS)
@@ -226,64 +231,64 @@ export default function App() {
           </div>
         </div>
 
-        {/* Institutional Hero & Broadsheet Lead */}
+        {/* Hero & Cyber-Analytical Dossier Lead */}
         <section id="tong-quan" className="space-y-8">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs uppercase tracking-widest text-stone-500 pb-4 border-b border-stone-300">
-            <span className="font-semibold text-[#991B1B]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-slate-400 pb-4 border-b border-[#242D42]">
+            <span className="font-semibold text-[#C084FC] tabular-nums">
               {bundle.meta.documentRef}
             </span>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
             <span>{bundle.meta.authority}</span>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
             <span>{bundle.meta.periodCovered}</span>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            <div className="lg:col-span-8 space-y-6">
-              <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-semibold leading-[1.15] text-stone-900 text-balance">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-8 space-y-5">
+              <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.5rem] font-semibold leading-[1.18] text-slate-50 text-balance">
                 {bundle.meta.title}
               </h1>
 
-              <p className="font-serif text-lg leading-relaxed text-stone-700 first-letter:text-5xl first-letter:font-display first-letter:font-semibold first-letter:float-left first-letter:mr-3 first-letter:mt-1 first-letter:text-[#991B1B]">
+              <p className="font-sans text-base sm:text-[17px] leading-[1.7] text-slate-300 max-w-3xl">
                 {bundle.meta.leadDeck}
               </p>
             </div>
 
-            {/* Accession / Briefing Metadata Grid */}
-            <aside className="lg:col-span-4 border border-stone-300 bg-[#F2EDE4] p-6">
-              <h2 className="font-sans text-xs font-semibold uppercase tracking-widest text-stone-700 pb-3 border-b border-stone-300">
+            {/* Technical Briefing Metadata Console */}
+            <aside className="lg:col-span-4 border border-[#242D42] bg-[#0D111C] p-6">
+              <h2 className="font-display text-sm font-semibold tracking-wider text-slate-100 pb-3 border-b border-[#242D42]">
                 {dossierId === 'public' ? 'Thông số Hồ sơ Công khai' : 'Thông số Hồ sơ Tình báo'}
               </h2>
-              <dl className="divide-y divide-stone-300 font-sans text-sm">
+              <dl className="divide-y divide-[#1E2638] font-sans text-sm">
                 <div className="py-3 flex justify-between gap-4">
-                  <dt className="text-stone-500">
-                    {dossierId === 'public' ? 'Quốc hiệu & Quốc khánh' : 'Đơn vị lập trình'}
+                  <dt className="text-slate-400 text-xs">
+                    {dossierId === 'public' ? 'Quốc hiệu & Quốc khánh' : 'Hệ thống phân tích'}
                   </dt>
-                  <dd className="font-medium text-stone-900 text-right">
+                  <dd className="font-medium text-slate-100 text-right text-xs sm:text-sm">
                     {dossierId === 'public'
                       ? 'Trung Hoa Đế quốc · 10/10/1911'
-                      : 'Hệ thống AI Instance Two'}
+                      : 'Amethyst Adaptive Intelligence System'}
                   </dd>
                 </div>
                 <div className="py-3 flex justify-between gap-4">
-                  <dt className="text-stone-500">
+                  <dt className="text-slate-400 text-xs">
                     {dossierId === 'public' ? 'Hoàng đế & Thể chế' : 'Thủ đô & Thể chế'}
                   </dt>
-                  <dd className="font-medium text-stone-900 text-right">
+                  <dd className="font-medium text-slate-100 text-right text-xs sm:text-sm">
                     {dossierId === 'public'
                       ? 'Trần Chiêu Khiên (Nữ) · Quân chủ lập hiến'
                       : 'Nam Kinh · Quân chủ Chuyên chế'}
                   </dd>
                 </div>
                 <div className="py-3 flex justify-between gap-4">
-                  <dt className="text-stone-500">
+                  <dt className="text-slate-400 text-xs">
                     {dossierId === 'public'
                       ? 'Thủ đô & Lập pháp'
                       : dossierId === 'wuhan'
                       ? 'Địa điểm kiểm định'
                       : 'Đối tác trọng tâm'}
                   </dt>
-                  <dd className="font-medium text-[#991B1B] text-right">
+                  <dd className="font-medium text-[#C084FC] text-right text-xs sm:text-sm">
                     {dossierId === 'public'
                       ? 'Minh Đình · Lập Pháp Viện (Thượng/Hạ)'
                       : dossierId === 'wuhan'
@@ -294,14 +299,14 @@ export default function App() {
                   </dd>
                 </div>
                 <div className="py-3 flex justify-between gap-4">
-                  <dt className="text-stone-500">
+                  <dt className="text-slate-400 text-xs">
                     {dossierId === 'public'
                       ? 'Tiền tệ & Dự trữ'
                       : dossierId === 'wuhan'
                       ? 'Hạng mục thanh tra'
                       : 'Trục thách thức'}
                   </dt>
-                  <dd className="font-medium text-stone-900 text-right">
+                  <dd className="font-medium text-slate-100 text-right text-xs sm:text-sm">
                     {dossierId === 'public'
                       ? 'Hoàng Long Tệ · 4.161+ tấn vàng (IMF)'
                       : dossierId === 'wuhan'
@@ -312,8 +317,8 @@ export default function App() {
                   </dd>
                 </div>
               </dl>
-              <div className="mt-4 pt-3 border-t border-stone-300 space-y-2.5 no-print">
-                <p className="font-sans text-xs font-medium text-stone-600">
+              <div className="mt-4 pt-3.5 border-t border-[#242D42] space-y-2.5 no-print">
+                <p className="font-sans text-xs font-medium text-slate-400">
                   Xuất hồ sơ chỉnh sửa được (giữ nguyên định dạng)
                 </p>
                 <div className="grid grid-cols-2 gap-2">
@@ -321,7 +326,7 @@ export default function App() {
                     type="button"
                     onClick={handleDownloadDocx}
                     disabled={exportingDocx}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-stone-400 bg-[#FBF9F5] hover:bg-stone-900 hover:text-[#FBF9F5] font-sans text-xs font-medium text-stone-900 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#7E22CE] bg-[#161229] hover:bg-[#9333EA] font-sans text-xs font-medium text-slate-100 transition-colors whitespace-nowrap cursor-pointer rounded-xs"
                   >
                     <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Word (.docx)</span>
@@ -329,7 +334,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleDownloadMarkdown}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-stone-400 bg-[#FBF9F5] hover:bg-stone-900 hover:text-[#FBF9F5] font-sans text-xs font-medium text-stone-900 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#2E3954] bg-[#131929] hover:border-[#A855F7] hover:text-slate-50 font-sans text-xs font-medium text-slate-200 transition-colors whitespace-nowrap cursor-pointer rounded-xs"
                   >
                     <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Markdown (.md)</span>
@@ -337,11 +342,11 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleCopyReport}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-stone-300 bg-[#FBF9F5] hover:border-stone-500 font-sans text-xs font-medium text-stone-800 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#242D42] bg-[#07090F] hover:border-[#A855F7] font-sans text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer rounded-xs"
                   >
                     {copied ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-[#991B1B]" aria-hidden="true" />
+                        <Check className="w-3.5 h-3.5 text-[#C084FC]" aria-hidden="true" />
                         <span>Đã sao chép</span>
                       </>
                     ) : (
@@ -354,7 +359,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handlePrint}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-stone-300 bg-[#FBF9F5] hover:border-stone-500 font-sans text-xs font-medium text-stone-800 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#242D42] bg-[#07090F] hover:border-[#A855F7] font-sans text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer rounded-xs"
                   >
                     <Printer className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>In / Lưu PDF</span>
@@ -364,191 +369,191 @@ export default function App() {
             </aside>
           </div>
 
-          {/* 4-Column Full-Width Key Diagnostic Strip */}
+          {/* 4-Column Full-Width Key Diagnostic Telemetry Strip */}
           {dossierId === 'public' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-stone-300 divide-y sm:divide-y-0 sm:divide-x divide-stone-300 bg-[#F2EDE4]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#242D42] divide-y sm:divide-y-0 sm:divide-x divide-[#242D42] bg-[#0D111C]">
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Quốc hiệu &amp; Nguyên thủ
                 </p>
-                <p className="font-display text-xl font-semibold text-stone-900 mt-1">
+                <p className="font-display text-xl font-semibold text-slate-50 mt-1.5">
                   Trung Hoa Đế quốc
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Hoàng đế Trần Chiêu Khiên · Minh Đình · Ngũ Viện
                 </p>
               </div>
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Diện tích &amp; Dân số
                 </p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-stone-900 mt-1">
+                <p className="font-mono text-lg font-semibold tabular-nums text-slate-50 mt-1.5">
                   11.097.463 km² · 1,612B
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   91,16% Hán · Chưa tính tranh chấp · 10/10/1911
                 </p>
               </div>
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   GDP Danh nghĩa / GDP PPP
                 </p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-stone-900 mt-1">
+                <p className="font-mono text-lg font-semibold tabular-nums text-slate-50 mt-1.5">
                   23,46T / 49,26T USD
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Bán tự do · Gini 27,6 · HDI 0,894 · ~30.558 PPP/người
                 </p>
               </div>
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Bản vị Vàng &amp; Mã miền
                 </p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-[#991B1B] mt-1">
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#C084FC] mt-1.5">
                   28.100 CN¥ / oz · 4.161+ tấn
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   ISO CN · +86 · .cn, .中国, .中國, .hk
                 </p>
               </div>
             </div>
           ) : dossierId === 'wuhan' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-stone-300 divide-y sm:divide-y-0 sm:divide-x divide-stone-300 bg-[#F2EDE4]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#242D42] divide-y sm:divide-y-0 sm:divide-x divide-[#242D42] bg-[#0D111C]">
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Combat Exoskeleton (Tăng cường lính)
                 </p>
-                <p className="font-display text-xl font-semibold text-stone-900 mt-1">
+                <p className="font-display text-xl font-semibold text-slate-50 mt-1.5">
                   IOC 2021 · Đang FRP
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Biên chế thực chiến LTO; mở rộng 25.000 bộ
                 </p>
               </div>
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Armed Exosuit Type-23
                 </p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-stone-900 mt-1">
+                <p className="font-mono text-lg font-semibold tabular-nums text-slate-50 mt-1.5">
                   TRL 6–7 · 42 phút/LTO
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Tự chủ cơ khí siêu chính xác &amp; EUV · Chờ Niobium
                 </p>
               </div>
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Pin Niobium (Kế nhiệm LTO)
                 </p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-[#991B1B] mt-1">
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#C084FC] mt-1.5">
                   168 Wh/kg · Đạt 67%
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Nâng +82% mật độ; cần đạt ≥ 92% cuối 2023
                 </p>
               </div>
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Dự án KAN-SEN (Khung Xe tăng)
                 </p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-stone-900 mt-1">
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#FB7185] mt-1.5">
                   TRL 4–5 · Chip Tia X 1.4–1nm
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Hỏa lực xe tăng hạng nặng · Chờ pin &amp; tản nhiệt
                 </p>
               </div>
             </div>
           ) : dossierId === 'gdr' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-stone-300 divide-y sm:divide-y-0 sm:divide-x divide-stone-300 bg-[#F2EDE4]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#242D42] divide-y sm:divide-y-0 sm:divide-x divide-[#242D42] bg-[#0D111C]">
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Vai trò Chiến lược của Berlin
                 </p>
-                <p className="font-display text-xl font-semibold text-stone-900 mt-1">
+                <p className="font-display text-xl font-semibold text-slate-50 mt-1.5">
                   Đối trọng Sườn Tây Nga
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Buộc Moskva giữ 40% quân lực tại châu Âu
                 </p>
               </div>
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Đứt gãy Xuất khẩu Đức sang Mỹ
                 </p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-[#991B1B] mt-1">
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#FB7185] mt-1.5">
                   -82% (Nửa cuối 2022)
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Cơ hội thay thế bằng thị trường Nam Kinh
                 </p>
               </div>
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Nguy cơ Berlin ngả về QTCS
                 </p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-stone-900 mt-1">
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#C084FC] mt-1.5">
                   38% (Nếu mất hành lang)
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
-                  Sức hút dầu khí Siberia & đường ống Nga
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  Sức hút dầu khí Siberia &amp; đường ống Nga
                 </p>
               </div>
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Thời gian Quá cảnh Đường sắt Nga
                 </p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-stone-900 mt-1">
+                <p className="font-mono text-lg font-semibold tabular-nums text-slate-50 mt-1.5">
                   16 → 29 ngày
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Cần khẩn cấp tuyến xuyên Caspi thứ ba
                 </p>
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-stone-300 divide-y sm:divide-y-0 sm:divide-x divide-stone-300 bg-[#F2EDE4]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#242D42] divide-y sm:divide-y-0 sm:divide-x divide-[#242D42] bg-[#0D111C]">
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Trạng thái Thái Bình Dương
                 </p>
-                <p className="font-display text-xl font-semibold text-stone-900 mt-1">
+                <p className="font-display text-xl font-semibold text-slate-50 mt-1.5">
                   Khoảng trống Quyền lực
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Hậu quả Nội chiến Mỹ T1–T12/2022
                 </p>
               </div>
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Xác suất Nhật Bản ngả về QTCS
                 </p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-[#991B1B] mt-1">
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#FB7185] mt-1.5">
                   64% / 12 tháng
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Động lực đa phương hóa tự chủ
                 </p>
               </div>
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Xác suất Triều Tiên rã băng sâu
                 </p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-stone-900 mt-1">
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#C084FC] mt-1.5">
                   51% (Đàm phán mở rộng)
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Tận dụng cạnh tranh giữa hai khối
                 </p>
               </div>
               <div className="p-5">
-                <p className="font-sans text-xs text-stone-500">
+                <p className="font-sans text-xs text-slate-400">
                   Giao thương biển qua cổ chai QTCS
                 </p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-stone-900 mt-1">
+                <p className="font-mono text-lg font-semibold tabular-nums text-slate-50 mt-1.5">
                   76% tổng lưu lượng
                 </p>
-                <p className="font-sans text-xs text-stone-600 mt-1.5">
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
                   Trực tiếp đe dọa cửa ngõ Nam Kinh
                 </p>
               </div>
@@ -556,18 +561,18 @@ export default function App() {
           )}
         </section>
 
-        {/* Interactive Theater Map or Facility Inspector Section */}
-        <section id="ban-do" className="space-y-6 pt-4 border-t border-stone-300">
+        {/* Interactive Theater Map or Facility / Public Profile Inspector Section */}
+        <section id="ban-do" className="space-y-6 pt-6 border-t border-[#242D42]">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="font-sans text-xs uppercase tracking-widest text-stone-500">
+              <p className="font-mono text-xs text-[#C084FC]">
                 {dossierId === 'public'
                   ? 'Niên giám Quốc gia, Cơ cấu Ngũ Viện 15 Bộ & Kho Vàng IMF'
                   : dossierId === 'wuhan'
                   ? 'Hồ sơ Thực địa & Kiểm định Hạng mục'
                   : 'Phân tích Không gian Chiến lược'}
               </p>
-              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-stone-900 mt-1">
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1">
                 {dossierId === 'public'
                   ? 'Thông tin Công khai Trung Hoa Đế quốc (Chinese Empire)'
                   : dossierId === 'wuhan'
@@ -580,7 +585,7 @@ export default function App() {
 
             {/* Accessible Actor / Program Quick-Selector */}
             <div
-              className="flex flex-wrap items-center gap-1 p-1 bg-[#EBE6DF] border border-stone-300 rounded-sm"
+              className="flex flex-wrap items-center gap-1 p-1 bg-[#0D111C] border border-[#242D42] rounded-xs"
               role="tablist"
               aria-label={
                 dossierId === 'public'
@@ -599,10 +604,10 @@ export default function App() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setSelectedActorId(actor.id)}
-                    className={`px-3 py-1.5 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`px-3 py-1.5 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs ${
                       active
-                        ? 'bg-[#FBF9F5] text-stone-900 shadow-xs'
-                        : 'text-stone-600 hover:text-stone-900'
+                        ? 'bg-[#9333EA] text-[#FAF5FF]'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-[#131929]'
                     }`}
                   >
                     {actor.shortName}
@@ -638,12 +643,12 @@ export default function App() {
         {dossierId === 'wuhan' && <KansenClassifiedSection />}
 
         {/* Long-form Intelligence Assessment Sections */}
-        <section id="danh-gia" className="space-y-12 pt-4 border-t border-stone-300">
+        <section id="danh-gia" className="space-y-12 pt-6 border-t border-[#242D42]">
           <div className="max-w-3xl">
-            <p className="font-sans text-xs uppercase tracking-widest text-stone-500">
+            <p className="font-mono text-xs text-[#C084FC]">
               Phần I · Đánh giá Tình hình Hiện tại
             </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-stone-900 mt-1 text-balance">
+            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1 text-balance">
               {dossierId === 'public'
                 ? 'Hồ sơ Công khai: Ngũ Viện Minh Đình, Kinh tế 49,26T PPP & Kho Vàng 4.161+ Tấn'
                 : dossierId === 'wuhan'
@@ -654,39 +659,39 @@ export default function App() {
             </h2>
           </div>
 
-          <div className="space-y-14">
+          <div className="space-y-12">
             {bundle.assessments.map((section) => (
               <article
                 key={section.index}
-                className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-8 border-t border-stone-200"
+                className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-8 border-t border-[#1E2638]"
               >
                 <div className="lg:col-span-4 space-y-2">
-                  <span className="font-mono text-sm font-medium text-[#991B1B] tabular-nums">
+                  <span className="font-mono text-xs font-semibold text-[#C084FC] tabular-nums">
                     Mục {section.index}
                   </span>
-                  <h3 className="font-display text-2xl font-semibold text-stone-900 leading-snug text-balance">
+                  <h3 className="font-display text-2xl font-semibold text-slate-50 leading-snug text-balance">
                     {section.title}
                   </h3>
-                  <p className="font-sans text-xs leading-relaxed text-stone-500 pt-1">
+                  <p className="font-sans text-xs leading-relaxed text-slate-400 pt-1">
                     {section.subtitle}
                   </p>
                 </div>
 
                 <div className="lg:col-span-8 space-y-6 max-w-2xl">
-                  <p className="font-serif text-[17px] leading-[1.75] text-stone-800">
+                  <p className="font-sans text-[16px] leading-[1.72] text-slate-200">
                     {section.leadParagraph}
                   </p>
 
-                  <div className="divide-y divide-stone-200 border-y border-stone-200">
+                  <div className="divide-y divide-[#1E2638] border-y border-[#242D42]">
                     {section.points.map((pt, pIdx) => (
                       <div key={pIdx} className="py-4 space-y-1.5">
-                        <h4 className="font-sans text-sm font-semibold text-stone-900">
+                        <h4 className="font-display text-base font-semibold text-slate-100">
                           {pt.heading}
                         </h4>
-                        <p className="font-serif text-[15px] leading-relaxed text-stone-700">
+                        <p className="font-sans text-[15px] leading-[1.68] text-slate-300">
                           {pt.detail}
                         </p>
-                        <p className="font-mono text-xs text-stone-600 pt-1">
+                        <p className="font-mono text-xs text-[#C084FC] pt-1">
                           Chỉ dấu: {pt.evidence}
                         </p>
                       </div>
@@ -698,28 +703,28 @@ export default function App() {
           </div>
 
           {/* Comparative Balance Table */}
-          <div className="pt-8 border-t border-stone-300 space-y-4">
+          <div className="pt-8 border-t border-[#242D42] space-y-4">
             <div>
-              <h3 className="font-display text-xl font-semibold text-stone-900">
+              <h3 className="font-display text-xl font-semibold text-slate-50">
                 {dossierId === 'public'
                   ? 'Bảng Tổng hợp Chỉ số Công khai Quốc gia Trung Hoa Đế quốc'
                   : dossierId === 'wuhan'
                   ? 'Bảng Tổng hợp Mức độ Sẵn sàng Sản xuất & Rủi ro Kỹ thuật'
                   : 'Bảng Cân đối Tương quan Lực lượng & Xu hướng Chuyển dịch'}
               </h3>
-              <p className="font-sans text-xs text-stone-500 mt-1">
+              <p className="font-sans text-xs text-slate-400 mt-1">
                 {dossierId === 'public'
                   ? 'Niên giám Công khai Chính thức Minh Đình · CST (UTC+8) · +86 · ISO CN · .cn / .中国 / .中國 / .hk'
                   : dossierId === 'wuhan'
-                  ? 'Dữ liệu kiểm định của Instance Two tại cơ sở Vũ Hán ngày 09 tháng 03 năm 2023'
-                  : 'Dữ liệu tổng hợp của Instance Two tính đến tháng 12 năm 2022'}
+                  ? 'Dữ liệu kiểm định của Amethyst Adaptive Intelligence System tại cơ sở Vũ Hán ngày 09/03/2023'
+                  : 'Dữ liệu tổng hợp của Amethyst Adaptive Intelligence System tính đến tháng 12 năm 2022'}
               </p>
             </div>
 
-            <div className="overflow-x-auto border border-stone-300 bg-[#FBF9F5]">
+            <div className="overflow-x-auto border border-[#242D42] bg-[#0D111C]">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-stone-300 bg-[#F2EDE4] font-sans text-xs font-semibold text-stone-700">
+                  <tr className="border-b border-[#242D42] bg-[#131929] font-sans text-xs font-semibold text-slate-300">
                     {dossierId === 'public' ? (
                       <>
                         <th className="py-3 px-4">Hạng mục Công khai</th>
@@ -750,23 +755,23 @@ export default function App() {
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-stone-200 font-sans text-sm">
+                <tbody className="divide-y divide-[#1E2638] font-sans text-sm">
                   {bundle.balance.map((row) => (
-                    <tr key={row.actor} className="hover:bg-[#F2EDE4]/60 transition-colors">
-                      <td className="py-3.5 px-4 font-medium text-stone-900 whitespace-nowrap">
+                    <tr key={row.actor} className="hover:bg-[#131929]/70 transition-colors">
+                      <td className="py-3.5 px-4 font-medium text-slate-100 whitespace-nowrap">
                         {row.actor}
                       </td>
-                      <td className="py-3.5 px-4 text-stone-700">{row.posture}</td>
-                      <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-stone-800">
+                      <td className="py-3.5 px-4 text-slate-300">{row.posture}</td>
+                      <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-slate-200">
                         {row.militaryIndex}
                       </td>
-                      <td className="py-3.5 px-4 text-stone-700">
+                      <td className="py-3.5 px-4 text-slate-300">
                         {row.economicLeverage}
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-[#991B1B]">
+                      <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-[#C084FC]">
                         {row.thawProbability}
                       </td>
-                      <td className="py-3.5 px-4 text-stone-700">{row.priority}</td>
+                      <td className="py-3.5 px-4 text-slate-300">{row.priority}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -776,13 +781,13 @@ export default function App() {
         </section>
 
         {/* Actionable Recommendations Section */}
-        <section id="khuyen-cao" className="space-y-8 pt-4 border-t border-stone-300">
+        <section id="khuyen-cao" className="space-y-8 pt-6 border-t border-[#242D42]">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="font-sans text-xs uppercase tracking-widest text-stone-500">
+              <p className="font-mono text-xs text-[#C084FC]">
                 Phần II · Khuyến cáo Hành động Cần thiết
               </p>
-              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-stone-900 mt-1">
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1">
                 {dossierId === 'public'
                   ? 'Khuyến cáo Điều phối Ngũ Viện, Đệm Vàng +15% & Nâng HDI Vượt 0,910'
                   : dossierId === 'wuhan'
@@ -794,7 +799,7 @@ export default function App() {
             </div>
 
             {/* Horizon Filter Buttons */}
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#EBE6DF] border border-stone-300 rounded-sm">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#0D111C] border border-[#242D42] rounded-xs">
               {HORIZON_FILTERS.map((filter) => {
                 const active = horizonFilter === filter.id;
                 return (
@@ -802,10 +807,10 @@ export default function App() {
                     key={filter.id}
                     type="button"
                     onClick={() => setHorizonFilter(filter.id)}
-                    className={`px-3 py-1.5 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`px-3 py-1.5 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs ${
                       active
-                        ? 'bg-[#FBF9F5] text-stone-900 shadow-xs'
-                        : 'text-stone-600 hover:text-stone-900'
+                        ? 'bg-[#9333EA] text-[#FAF5FF]'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-[#131929]'
                     }`}
                   >
                     {filter.label}
@@ -820,39 +825,39 @@ export default function App() {
             {filteredRecommendations.map((rec) => (
               <div
                 key={rec.id}
-                className="flex flex-col justify-between border border-stone-300 bg-[#FBF9F5] p-6 space-y-5"
+                className="flex flex-col justify-between border border-[#242D42] bg-[#0D111C] p-6 space-y-5"
               >
                 <div className="space-y-3">
-                  <div className="flex flex-wrap items-center gap-2 font-sans text-xs text-stone-500 pb-2.5 border-b border-stone-200">
-                    <span className="font-mono font-semibold text-[#991B1B]">
+                  <div className="flex flex-wrap items-center gap-2 font-sans text-xs text-slate-400 pb-2.5 border-b border-[#1E2638]">
+                    <span className="font-mono font-semibold text-[#C084FC]">
                       {rec.code}
                     </span>
-                    <span aria-hidden="true">·</span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
                     <span>{rec.horizonLabel}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-stone-700 font-medium">{rec.target}</span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className="text-slate-200 font-medium">{rec.target}</span>
                   </div>
 
-                  <h3 className="font-display text-xl font-semibold text-stone-900 leading-snug">
+                  <h3 className="font-display text-xl font-semibold text-slate-50 leading-snug">
                     {rec.title}
                   </h3>
 
-                  <p className="font-serif text-[15px] leading-relaxed text-stone-700">
+                  <p className="font-sans text-[15px] leading-relaxed text-slate-300">
                     {rec.objective}
                   </p>
 
                   <div className="pt-2 space-y-2">
-                    <p className="font-sans text-xs font-semibold uppercase tracking-wider text-stone-700">
+                    <p className="font-mono text-xs font-semibold text-slate-300">
                       Biện pháp Thực thi
                     </p>
                     <ul className="space-y-2">
                       {rec.execution.map((step, sIdx) => (
                         <li
                           key={sIdx}
-                          className="font-serif text-sm leading-relaxed text-stone-800 flex items-start gap-2"
+                          className="font-sans text-sm leading-relaxed text-slate-300 flex items-start gap-2"
                         >
                           <ChevronRight
-                            className="w-4 h-4 text-[#991B1B] shrink-0 mt-0.5"
+                            className="w-4 h-4 text-[#A855F7] shrink-0 mt-0.5"
                             aria-hidden="true"
                           />
                           <span>{step}</span>
@@ -862,11 +867,11 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-stone-200 bg-[#F2EDE4] p-3.5">
-                  <p className="font-sans text-xs font-semibold text-stone-700">
-                    Đánh đổi & Kiểm soát Rủi ro
+                <div className="border border-[#242D42] bg-[#131929] p-3.5">
+                  <p className="font-mono text-xs font-semibold text-[#C084FC]">
+                    Đánh đổi &amp; Kiểm soát Rủi ro
                   </p>
-                  <p className="font-serif text-xs leading-relaxed text-stone-700 mt-1">
+                  <p className="font-sans text-xs leading-relaxed text-slate-300 mt-1">
                     {rec.riskTradeoff}
                   </p>
                 </div>
@@ -875,12 +880,12 @@ export default function App() {
           </div>
 
           {/* Interactive Grand Strategy Decision Matrix */}
-          <div className="pt-8 border-t border-stone-300 space-y-6">
+          <div className="pt-8 border-t border-[#242D42] space-y-6">
             <div>
-              <p className="font-sans text-xs uppercase tracking-widest text-stone-500">
+              <p className="font-mono text-xs text-[#C084FC]">
                 Mô phỏng Quyết sách Ngự lâm
               </p>
-              <h3 className="font-display text-2xl font-semibold text-stone-900 mt-1">
+              <h3 className="font-display text-2xl font-semibold text-slate-50 mt-1">
                 {dossierId === 'public'
                   ? 'So sánh Ba Phương án Quản trị Ngũ Viện & Điều hành Kho Vàng 4.161+ Tấn'
                   : dossierId === 'wuhan'
@@ -902,14 +907,14 @@ export default function App() {
                       onClick={() => setSelectedPostureId(posture.id)}
                       className={`text-left p-5 border transition-colors cursor-pointer ${
                         isSelected
-                          ? 'border-[#991B1B] bg-[#F2EDE4]'
-                          : 'border-stone-300 bg-[#FBF9F5] hover:bg-[#F2EDE4]/60'
+                          ? 'border-[#A855F7] bg-[#161229]'
+                          : 'border-[#242D42] bg-[#0D111C] hover:border-[#3B4766] hover:bg-[#131929]'
                       }`}
                     >
-                      <p className="font-display text-lg font-semibold text-stone-900">
+                      <p className="font-display text-lg font-semibold text-slate-50">
                         {posture.name}
                       </p>
-                      <p className="font-sans text-xs text-stone-600 mt-1">
+                      <p className="font-sans text-xs text-slate-400 mt-1.5 leading-relaxed">
                         {posture.tagline}
                       </p>
                     </button>
@@ -917,24 +922,24 @@ export default function App() {
                 })}
               </div>
 
-              <div className="lg:col-span-7 border border-stone-300 bg-[#F2EDE4] p-6 flex flex-col justify-between space-y-6">
+              <div className="lg:col-span-7 border border-[#242D42] bg-[#0D111C] p-6 flex flex-col justify-between space-y-6">
                 <div className="space-y-4">
-                  <div className="pb-3 border-b border-stone-300">
-                    <p className="font-sans text-xs uppercase tracking-wider text-[#991B1B] font-semibold">
-                      Dự báo Kết cục của Instance Two
+                  <div className="pb-3 border-b border-[#242D42]">
+                    <p className="font-mono text-xs text-[#C084FC] font-semibold">
+                      Dự báo Kết cục của Amethyst Adaptive Intelligence System
                     </p>
-                    <h4 className="font-display text-2xl font-semibold text-stone-900 mt-1">
+                    <h4 className="font-display text-2xl font-semibold text-slate-50 mt-1">
                       {activePosture.name}
                     </h4>
                   </div>
 
-                  <p className="font-serif text-[16px] leading-relaxed text-stone-800">
+                  <p className="font-sans text-[15px] leading-relaxed text-slate-300">
                     {activePosture.description}
                   </p>
 
-                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                    <div className="bg-[#FBF9F5] border border-stone-300 p-3.5">
-                      <dt className="font-sans text-xs text-stone-500">
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+                    <div className="bg-[#131929] border border-[#242D42] p-3.5">
+                      <dt className="font-sans text-xs text-slate-400">
                         {dossierId === 'public'
                           ? 'Chỉ số Phát triển & Bình đẳng'
                           : dossierId === 'wuhan'
@@ -943,12 +948,12 @@ export default function App() {
                           ? 'Gắn kết với CHDC Đức'
                           : 'Khả năng giữ chân Nhật Bản'}
                       </dt>
-                      <dd className="font-mono text-sm font-semibold tabular-nums text-stone-900 mt-1">
+                      <dd className="font-mono text-sm font-semibold tabular-nums text-slate-100 mt-1">
                         {activePosture.projectedOutcome.japanRetention}
                       </dd>
                     </div>
-                    <div className="bg-[#FBF9F5] border border-stone-300 p-3.5">
-                      <dt className="font-sans text-xs text-stone-500">
+                    <div className="bg-[#131929] border border-[#242D42] p-3.5">
+                      <dt className="font-sans text-xs text-slate-400">
                         {dossierId === 'public'
                           ? 'Bản vị 28.100 CN¥ & Kho Vàng'
                           : dossierId === 'wuhan'
@@ -957,35 +962,35 @@ export default function App() {
                           ? 'Tác động lên Sườn Tây Nga'
                           : 'Khả năng giữ chân Triều Tiên'}
                       </dt>
-                      <dd className="font-mono text-sm font-semibold tabular-nums text-stone-900 mt-1">
+                      <dd className="font-mono text-sm font-semibold tabular-nums text-[#C084FC] mt-1">
                         {activePosture.projectedOutcome.dprkRetention}
                       </dd>
                     </div>
-                    <div className="bg-[#FBF9F5] border border-stone-300 p-3.5">
-                      <dt className="font-sans text-xs text-stone-500">
+                    <div className="bg-[#131929] border border-[#242D42] p-3.5">
+                      <dt className="font-sans text-xs text-slate-400">
                         Nguy cơ Cô lập / Vòng vây QTCS
                       </dt>
-                      <dd className="font-sans text-sm font-semibold text-[#991B1B] mt-1">
+                      <dd className="font-sans text-sm font-semibold text-[#FB7185] mt-1">
                         {activePosture.projectedOutcome.encirclementRisk}
                       </dd>
                     </div>
-                    <div className="bg-[#FBF9F5] border border-stone-300 p-3.5">
-                      <dt className="font-sans text-xs text-stone-500">
-                        Chi phí & Ma sát Nội trị
+                    <div className="bg-[#131929] border border-[#242D42] p-3.5">
+                      <dt className="font-sans text-xs text-slate-400">
+                        Chi phí &amp; Ma sát Nội trị
                       </dt>
-                      <dd className="font-sans text-sm font-semibold text-stone-900 mt-1">
+                      <dd className="font-sans text-sm font-semibold text-slate-100 mt-1">
                         {activePosture.projectedOutcome.domesticCost}
                       </dd>
                     </div>
                   </dl>
                 </div>
 
-                <div className="pt-4 border-t border-stone-300 flex flex-wrap items-center justify-between gap-4">
+                <div className="pt-4 border-t border-[#242D42] flex flex-wrap items-center justify-between gap-4">
                   <div className="max-w-xl">
-                    <p className="font-sans text-xs font-semibold uppercase tracking-wider text-stone-700">
+                    <p className="font-mono text-xs font-semibold text-[#C084FC]">
                       Tóm tắt Chỉ dụ Kiến nghị
                     </p>
-                    <p className="font-serif text-sm text-stone-800 mt-1 leading-relaxed">
+                    <p className="font-sans text-sm text-slate-200 mt-1 leading-relaxed">
                       {activePosture.directiveSummary}
                     </p>
                   </div>
@@ -994,7 +999,7 @@ export default function App() {
                       type="button"
                       onClick={handleDownloadDocx}
                       disabled={exportingDocx}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 font-sans text-xs font-medium text-[#FBF9F5] bg-[#991B1B] hover:bg-[#7F1D1D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 font-sans text-xs font-medium text-[#FAF5FF] bg-[#9333EA] hover:bg-[#7E22CE] transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs"
                     >
                       <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Tải Word (.docx)</span>
@@ -1002,7 +1007,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleDownloadMarkdown}
-                      className="px-4 py-2 font-sans text-xs font-medium text-stone-900 border border-stone-400 bg-[#FBF9F5] hover:bg-stone-900 hover:text-[#FBF9F5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="px-4 py-2 font-sans text-xs font-medium text-slate-200 border border-[#2E3954] bg-[#131929] hover:border-[#A855F7] hover:text-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs"
                     >
                       Tải Markdown (.md)
                     </button>
@@ -1015,10 +1020,10 @@ export default function App() {
       </main>
 
       {/* Quiet Archival Footer */}
-      <footer className="border-t border-stone-300 bg-[#F2EDE4] mt-16">
-        <div className="max-w-6xl mx-auto px-6 py-8 flex flex-wrap items-center justify-between gap-4 font-sans text-xs text-stone-600">
+      <footer className="border-t border-[#242D42] bg-[#0D111C] mt-16">
+        <div className="max-w-6xl mx-auto px-6 py-8 flex flex-wrap items-center justify-between gap-4 font-sans text-xs text-slate-400">
           <span>
-            {bundle.meta.authority} · Hồ sơ {bundle.meta.documentRef}
+            Amethyst Adaptive Intelligence System (-An Imperial General Intelligence System-) · Hồ sơ {bundle.meta.documentRef}
           </span>
           <span>
             {dossierId === 'public'

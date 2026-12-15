@@ -95,23 +95,23 @@ export const KansenClassifiedSection: React.FC = () => {
     <section
       id="tuyet-mat-kansen"
       aria-label="Hồ sơ ảnh tuyệt mật dự án KAN-SEN"
-      className="bg-[#171412] text-[#FBF9F5] border border-stone-800 p-6 sm:p-8 space-y-8"
+      className="bg-[#090810] text-slate-100 border border-[#521B32] cyber-grid-surface p-6 sm:p-8 space-y-8"
     >
       {/* Top Secret Header Bar */}
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-stone-800">
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-[#3A192A]">
         <div className="space-y-2 max-w-3xl">
-          <div className="flex flex-wrap items-center gap-2 font-mono text-xs uppercase tracking-widest text-[#DC2626] font-semibold">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-[#FB7185] font-semibold">
             <Lock className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Tối mật Tuyệt đối</span>
-            <span aria-hidden="true" className="text-stone-600">·</span>
-            <span className="text-stone-300">Phân ban Hầm ngầm B2</span>
-            <span aria-hidden="true" className="text-stone-600">·</span>
-            <span className="text-stone-400">Hồ sơ B2-KANSEN-03</span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="text-slate-300">Phân ban Hầm ngầm B2</span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="text-[#C084FC]">Hồ sơ B2-KANSEN-03</span>
           </div>
-          <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-wide text-[#FBF9F5] text-balance">
+          <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-wide text-slate-50 text-balance">
             Phụ lục Ảnh Tuyệt mật: Dự án KAN-SEN
           </h2>
-          <p className="font-serif text-sm text-stone-300 leading-relaxed">
+          <p className="font-sans text-sm text-slate-300 leading-relaxed">
             Kinetic Armored Neural-Synchronized Exoskeletal Nexus — Nền tảng cơ giới chiến đấu trên khung cơ khí hạng nặng điều khiển bởi con người, mang hỏa lực xe tăng.
           </p>
         </div>
@@ -120,16 +120,16 @@ export const KansenClassifiedSection: React.FC = () => {
         <button
           type="button"
           onClick={() => setRedacted((prev) => !prev)}
-          className="inline-flex items-center gap-2 px-4 py-2 border border-stone-700 bg-[#221E1B] hover:border-[#DC2626] font-sans text-xs font-medium text-[#FBF9F5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 border border-[#521B32] bg-[#140F1C] hover:border-[#FB7185] font-sans text-xs font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs"
         >
           {redacted ? (
             <>
-              <Eye className="w-3.5 h-3.5 text-[#DC2626]" aria-hidden="true" />
+              <Eye className="w-3.5 h-3.5 text-[#FB7185]" aria-hidden="true" />
               <span>Giải mật thông số</span>
             </>
           ) : (
             <>
-              <EyeOff className="w-3.5 h-3.5 text-stone-400" aria-hidden="true" />
+              <EyeOff className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
               <span>Che mật thông số</span>
             </>
           )}
@@ -139,18 +139,18 @@ export const KansenClassifiedSection: React.FC = () => {
       {/* Main Classified Split Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Left Column: High-Contrast Classified Photographic Plate */}
-        <div className="lg:col-span-7 flex flex-col justify-between border border-stone-800 bg-[#100E0C] p-5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-stone-800">
-            <span className="font-mono text-xs uppercase tracking-widest text-stone-400">
+        <div className="lg:col-span-7 flex flex-col justify-between border border-[#2C2038] bg-[#07080F] p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#2C2038]">
+            <span className="font-mono text-xs text-slate-400">
               Hình 2 · Ảnh Thực địa Nguyên mẫu KAN-SEN (09/03/2023)
             </span>
-            <span className="font-mono text-xs tabular-nums text-[#DC2626] font-medium">
-              BẢO MẬT CẤP 1 · NAM KINH
+            <span className="font-mono text-xs tabular-nums text-[#FB7185] font-medium">
+              Bảo mật Cấp 1 · Nam Kinh
             </span>
           </div>
 
           <figure className="my-4">
-            <div className="relative w-full aspect-[16/10] bg-stone-950 border border-stone-800 overflow-hidden">
+            <div className="relative w-full aspect-[16/10] bg-[#04050A] border border-[#2C2038] overflow-hidden">
               {!imgError ? (
                 <img
                   src={WUHAN_KANSEN_IMAGE}
@@ -160,37 +160,37 @@ export const KansenClassifiedSection: React.FC = () => {
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-stone-900">
-                  <p className="font-display text-lg font-semibold text-stone-200">
+                <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#0D111C]">
+                  <p className="font-display text-lg font-semibold text-slate-100">
                     Nguyên mẫu Tổ hợp KAN-SEN
                   </p>
-                  <p className="font-sans text-xs text-stone-400 mt-1">
+                  <p className="font-mono text-xs text-slate-400 mt-1">
                     Kinetic Armored Neural-Synchronized Exoskeletal Nexus · Hỏa lực Xe tăng
                   </p>
                 </div>
               )}
             </div>
-            <figcaption className="font-serif text-xs italic text-stone-400 mt-3 leading-relaxed">
+            <figcaption className="font-sans text-xs text-slate-400 mt-3 leading-relaxed">
               Tư liệu hiện trường Phân ban B2: Người điều khiển đồng bộ trực tiếp tại khoang trung tâm của khung cơ khí hạng nặng đa chi mang cụm pháo chính xe tăng, khối giáp ERA và vũ khí phụ. Mọi bản sao lưu ngoài Kinh đô Nam Kinh đều bị cấm.
             </figcaption>
           </figure>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-stone-800 text-xs font-sans">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-[#2C2038] text-xs font-sans">
             <div>
-              <span className="text-stone-400 block">Vi xử lý Đồng bộ</span>
-              <span className="font-mono font-semibold tabular-nums text-[#FBF9F5] mt-0.5 block">
+              <span className="text-slate-400 block">Vi xử lý Đồng bộ</span>
+              <span className="font-mono font-semibold tabular-nums text-slate-100 mt-0.5 block">
                 {redacted ? '███████ (Tia X)' : '1.4nm–1nm (Tia X)'}
               </span>
             </div>
             <div>
-              <span className="text-stone-400 block">Hỏa lực Tích hợp</span>
-              <span className="font-mono font-semibold tabular-nums text-[#DC2626] mt-0.5 block">
+              <span className="text-slate-400 block">Hỏa lực Tích hợp</span>
+              <span className="font-mono font-semibold tabular-nums text-[#FB7185] mt-0.5 block">
                 {redacted ? '████████████' : 'Pháo tăng + Giáp ERA'}
               </span>
             </div>
             <div>
-              <span className="text-stone-400 block">Trạng thái Sẵn sàng</span>
-              <span className="font-mono font-semibold tabular-nums text-[#FBF9F5] mt-0.5 block">
+              <span className="text-slate-400 block">Trạng thái Sẵn sàng</span>
+              <span className="font-mono font-semibold tabular-nums text-[#C084FC] mt-0.5 block">
                 TRL 4–5 · Chờ Pin Niobium
               </span>
             </div>
@@ -198,11 +198,11 @@ export const KansenClassifiedSection: React.FC = () => {
         </div>
 
         {/* Right Column: Interactive Classified Technical Dossier */}
-        <div className="lg:col-span-5 flex flex-col justify-between border border-stone-800 bg-[#201C19] p-6 space-y-6">
+        <div className="lg:col-span-5 flex flex-col justify-between border border-[#2C2038] bg-[#0D101B] p-6 space-y-6">
           <div className="space-y-4">
             {/* Subsystem Tab Selector */}
             <div
-              className="flex flex-wrap items-center gap-1 p-1 bg-[#12100E] border border-stone-800 rounded-sm"
+              className="flex flex-wrap items-center gap-1 p-1 bg-[#07080F] border border-[#2C2038] rounded-xs"
               role="tablist"
               aria-label="Phân hệ kỹ thuật tuyệt mật KAN-SEN"
             >
@@ -215,10 +215,10 @@ export const KansenClassifiedSection: React.FC = () => {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setActiveTab(tabKey)}
-                    className={`px-3 py-1.5 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`px-3 py-1.5 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs ${
                       active
-                        ? 'bg-[#991B1B] text-[#FBF9F5]'
-                        : 'text-stone-400 hover:text-[#FBF9F5]'
+                        ? 'bg-[#BE123C] text-slate-50'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-[#161326]'
                     }`}
                   >
                     {CLASSIFIED_SPECS[tabKey].label}
@@ -228,26 +228,26 @@ export const KansenClassifiedSection: React.FC = () => {
             </div>
 
             <div className="pt-2">
-              <p className="font-mono text-xs uppercase tracking-wider text-[#DC2626]">
+              <p className="font-mono text-xs text-[#FB7185]">
                 Hồ sơ Phân hệ · Hầm ngầm B2
               </p>
-              <h3 className="font-display text-xl font-semibold text-[#FBF9F5] mt-1 leading-snug">
+              <h3 className="font-display text-xl font-semibold text-slate-50 mt-1 leading-snug">
                 {currentSpec.heading}
               </h3>
-              <p className="font-serif text-[15px] leading-relaxed text-stone-300 mt-3">
+              <p className="font-sans text-[15px] leading-relaxed text-slate-300 mt-3">
                 {currentSpec.summary}
               </p>
             </div>
 
-            <dl className="divide-y divide-stone-800 border-y border-stone-800 font-sans text-sm">
+            <dl className="divide-y divide-[#1E2235] border-y border-[#2C2038] font-sans text-sm">
               {currentSpec.metrics.map((item) => (
                 <div key={item.key} className="py-3 space-y-1">
-                  <dt className="text-xs text-stone-400">{item.key}</dt>
+                  <dt className="text-xs text-slate-400">{item.key}</dt>
                   <dd
                     className={`font-mono text-xs tabular-nums leading-relaxed ${
                       redacted
-                        ? 'bg-stone-950 text-stone-500 px-2 py-1 border border-stone-800'
-                        : 'text-[#FBF9F5]'
+                        ? 'bg-[#05060B] text-slate-500 px-2 py-1 border border-[#2C2038]'
+                        : 'text-slate-100'
                     }`}
                   >
                     {redacted ? item.redactedValue : item.value}
@@ -257,11 +257,11 @@ export const KansenClassifiedSection: React.FC = () => {
             </dl>
           </div>
 
-          <div className="border border-stone-800 bg-[#141210] p-4 space-y-1.5">
-            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#DC2626]">
+          <div className="border border-[#521B32] bg-[#130D19] p-4 space-y-1.5">
+            <p className="font-mono text-xs font-semibold text-[#FB7185]">
               Chỉ thị Bảo mật của Viện Cơ mật Nam Kinh
             </p>
-            <p className="font-serif text-xs leading-relaxed text-stone-300">
+            <p className="font-sans text-xs leading-relaxed text-slate-300">
               Cấm tiết lộ hình ảnh nguyên mẫu khung cơ khí hạng nặng KAN-SEN ra ngoài phạm vi Viện Nghiên cứu Robot học Quốc gia (cách Vũ Hán 37 km) và Hội đồng Tối mật Hoàng gia.
             </p>
           </div>

@@ -9,7 +9,7 @@ import { MapActor } from '../components/StrategicMap';
 export const EMPEROR_PORTRAIT_URL = '/assets/aistudio/image_857a7ff4.png';
 
 export const PUBLIC_PROFILE_META = {
-  codename: 'Instance Two',
+  codename: 'Amethyst Adaptive Intelligence System',
   authority: 'Văn phòng Công báo Minh Đình · Ban Biên soạn Niên giám Ngũ Viện Trung Hoa Đế quốc',
   documentRef: 'CÔNG BÁO-04/1911-CN',
   periodCovered: 'Hồ sơ Công khai Toàn diện · Quốc khánh 10/10/1911',
