@@ -56,9 +56,20 @@ import {
   SPECIAL_AGENCIES,
   STATE_LEADERSHIP,
 } from '../data/publicProfileData';
+import {
+  BLACK_SHORES_ASSESSMENTS,
+  BLACK_SHORES_BALANCE_METRICS,
+  BLACK_SHORES_META,
+  BLACK_SHORES_PILLARS,
+  BLACK_SHORES_POSTURES,
+  BLACK_SHORES_RECOMMENDATIONS,
+  CLASSIFIED_INCIDENTS,
+  SHADOW_PROTOCOL_LAYERS,
+  UNDERGROUND_SUBSECTORS,
+} from '../data/blackShoresData';
 import { MapActor } from '../components/StrategicMap';
 
-export type DossierId = 'asia' | 'gdr' | 'wuhan' | 'public';
+export type DossierId = 'blackshores' | 'asia' | 'gdr' | 'wuhan' | 'public';
 
 interface DossierBundle {
   meta: typeof BRIEFING_META;
@@ -71,6 +82,17 @@ interface DossierBundle {
 }
 
 export function getDossierBundle(dossierId: DossierId): DossierBundle {
+  if (dossierId === 'blackshores') {
+    return {
+      meta: BLACK_SHORES_META,
+      actors: BLACK_SHORES_PILLARS,
+      assessments: BLACK_SHORES_ASSESSMENTS,
+      balance: BLACK_SHORES_BALANCE_METRICS,
+      recommendations: BLACK_SHORES_RECOMMENDATIONS,
+      postures: BLACK_SHORES_POSTURES,
+      fileBase: 'Amethyst_AIS_Ho_So_05_Hac_Hai_Ngan_REDACTED',
+    };
+  }
   if (dossierId === 'public') {
     return {
       meta: PUBLIC_PROFILE_META,
@@ -333,7 +355,16 @@ export async function exportToDocx(
 
   // Metadata Table
   const metaRows =
-    dossierId === 'public'
+    dossierId === 'blackshores'
+      ? [
+          ['Hệ thống lập báo cáo', `${bundle.meta.codename} (-An Imperial General Intelligence System-)`],
+          ['Ngày lập hồ sơ', '[██/██/████ · REDACTED] (Bản lưu trữ niêm phong)'],
+          ['Tọa độ Tây Caroline', '6°30′B–8°15′B · 142°40′Đ–145°10′Đ (Bắc PNG · Đông Philippines)'],
+          ['Dị thường khí tượng', 'Stormy Seas (đường kính ~180 hải lý) · Vùng cấm 50 hải lý (1952)'],
+          ['Kiến trúc không gian', 'Hai tầng: Black Shores Archipelago ↔ Underground Region (>300m bazan)'],
+          ['Mạng lưới bảo mật', 'Giao thức Bóng Tối 4 Lớp (Bộ An ninh Đế Quốc)'],
+        ]
+      : dossierId === 'public'
       ? PUBLIC_FACT_SHEET.map((item) => [item.label, item.value])
       : dossierId === 'wuhan'
       ? [
@@ -558,15 +589,104 @@ export async function exportToDocx(
     );
   }
 
+  if (dossierId === 'blackshores') {
+    children.push(
+      makeSectionKicker('Phụ lục Tối mật · Giao thức Bóng Tối 4 Lớp, 4 Phân khu Ngầm & Nhật ký Sự cố'),
+      makeHeading1('Hạ tầng Bảo mật 4 Lớp, Tổ hợp Ngầm U-01..U-04 & Hồ sơ Sự cố [REDACTED]'),
+      makeHeading2('1. Hệ thống Giữ Bí Mật 4 Lớp (Giao thức Bóng Tối)'),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            tableHeader: true,
+            children: ['Lớp', 'Tên hệ thống', 'Phạm vi / Tầm tác động', 'Cơ chế & Biện pháp kiểm soát'].map(
+              (h) =>
+                new TableCell({
+                  shading: { type: ShadingType.CLEAR, fill: COLORS.warmBg },
+                  margins: { top: 80, bottom: 80, left: 90, right: 90 },
+                  borders: {
+                    top: { style: BorderStyle.SINGLE, size: 6, color: COLORS.ink },
+                    bottom: { style: BorderStyle.SINGLE, size: 6, color: COLORS.ink },
+                    left: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                    right: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                  },
+                  children: [
+                    new Paragraph({
+                      children: [
+                        new TextRun({ text: h, font: FONT_SANS, size: 18, bold: true, color: COLORS.ink }),
+                      ],
+                    }),
+                  ],
+                })
+            ),
+          }),
+          ...SHADOW_PROTOCOL_LAYERS.map(
+            (layer) =>
+              new TableRow({
+                children: [
+                  layer.code,
+                  layer.name,
+                  layer.range,
+                  `${layer.mechanism} ${layer.countermeasure}`,
+                ].map(
+                  (val, idx) =>
+                    new TableCell({
+                      margins: { top: 70, bottom: 70, left: 90, right: 90 },
+                      borders: {
+                        top: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                        bottom: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                        left: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                        right: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                      },
+                      children: [
+                        new Paragraph({
+                          children: [
+                            new TextRun({
+                              text: val,
+                              font: FONT_SANS,
+                              size: 17,
+                              bold: idx === 0 || idx === 1,
+                              color: idx === 0 ? COLORS.crimson : COLORS.ink,
+                            }),
+                          ],
+                        }),
+                      ],
+                    })
+                ),
+              })
+          ),
+        ],
+      }),
+      makeHeading2('2. Bốn (4) Phân khu Khu vực Ngầm (Black Shores Underground Region)'),
+      ...UNDERGROUND_SUBSECTORS.map((sub) =>
+        makeBody(`${sub.depth} · ${sub.clearance} · Thời điểm: ${sub.redactedTimestamp}. ${sub.functionSummary}`, {
+          boldPrefix: `[${sub.code}] ${sub.name}: `,
+          after: 80,
+        })
+      ),
+      makeHeading2('3. Nhật ký Sự cố Bảo mật (Ngày tháng [REDACTED])'),
+      ...CLASSIFIED_INCIDENTS.map((inc) =>
+        makeCalloutBox(
+          `${inc.id} · ${inc.redactedDate} · ${inc.perimeter}`,
+          `${inc.title}\nPhản ứng Giao thức Bóng Tối: ${inc.response}\nKết cục: ${inc.outcome}`
+        )
+      )
+    );
+  }
+
   // Phần I: Đánh giá
   children.push(
     makeSectionKicker(
-      dossierId === 'public'
+      dossierId === 'blackshores'
+        ? 'Phần I · Phân tích Địa lý, Sử liệu, Kiến thiết Hai Tầng & Giao thức Bóng Tối'
+        : dossierId === 'public'
         ? 'Phần I · Phân tích Hồ sơ Công khai Quốc gia'
         : 'Phần I · Đánh giá Tình hình Hiện tại'
     ),
     makeHeading1(
-      dossierId === 'public'
+      dossierId === 'blackshores'
+        ? 'Đặc khu Mật Hắc Hải Ngạn (黑海岸): Stormy Seas 180 Hải lý & Tổ hợp Ngầm Tây Caroline'
+        : dossierId === 'public'
         ? 'Ngũ Viện Minh Đình, Kinh tế 49,26T PPP (Gini 27,6 · HDI 0,894) & Kho Vàng 4.161+ Tấn'
         : dossierId === 'wuhan'
         ? 'Kiểm định Kỹ thuật tại Viện Nghiên cứu Robot học Quốc gia (Cách Vũ Hán 37 km)'
@@ -602,18 +722,22 @@ export async function exportToDocx(
     }
   }
 
-  // Phần II: Hồ sơ Chủ thể / Hạng mục R&D / Trụ cột Công khai
+  // Phần II: Hồ sơ Chủ thể / Hạng mục R&D / Trụ cột Công khai / Trụ cột Hắc Hải Ngạn
   children.push(
     makeHairlineDivider(),
     makeSectionKicker(
-      dossierId === 'public'
+      dossierId === 'blackshores'
+        ? 'Phần II · Năm Trụ cột Phân tích Đặc khu Hắc Hải Ngạn'
+        : dossierId === 'public'
         ? 'Phần II · Năm Trụ cột Thông tin Công khai Quốc gia'
         : dossierId === 'wuhan'
         ? 'Phần II · Hồ sơ Hạng mục Nghiên cứu & Sản xuất'
         : 'Phần II · Hồ sơ Chủ thể Địa chính trị'
     ),
     makeHeading1(
-      dossierId === 'public'
+      dossierId === 'blackshores'
+        ? 'Chi tiết Địa lý Stormy Seas, Lịch sử 1698–1965, Tổ hợp Hai Tầng & Phòng vệ 4 Lớp'
+        : dossierId === 'public'
         ? 'Chi tiết Định chế, Nhân khẩu, Kinh tế và Bản vị Vàng Hoàng Long Tệ'
         : dossierId === 'wuhan'
         ? 'Chi tiết Từng Dự án tại Tổ hợp Vũ Hán (09/03/2023)'
@@ -642,7 +766,9 @@ export async function exportToDocx(
     }
     children.push(
       makeCalloutBox(
-        dossierId === 'public'
+        dossierId === 'blackshores'
+          ? 'Giá trị Chiến lược cho Trung Hoa Đế Quốc'
+          : dossierId === 'public'
           ? 'Ý nghĩa Hiến định & Vị thế Quốc tế'
           : dossierId === 'wuhan'
           ? 'Kết luận Triển khai của Hệ thống Amethyst'
@@ -655,7 +781,16 @@ export async function exportToDocx(
 
   // Phần III: Bảng Cân đối
   const tableHeaders =
-    dossierId === 'public'
+    dossierId === 'blackshores'
+      ? [
+          'Hạng mục Đặc khu',
+          'Thông số / Tọa độ',
+          'Phạm vi / Cấu trúc',
+          'Cơ chế Vận hành',
+          'Trạng thái / Rủi ro',
+          'Ưu tiên Bảo mật',
+        ]
+      : dossierId === 'public'
       ? [
           'Hạng mục Công khai',
           'Thông số Chính thức',
@@ -686,7 +821,9 @@ export async function exportToDocx(
     makeHairlineDivider(),
     makeSectionKicker('Phần III · Bảng Tổng hợp Tương quan'),
     makeHeading1(
-      dossierId === 'public'
+      dossierId === 'blackshores'
+        ? 'Bảng Kiểm toán Địa vật lý, Kiến thiết Hai Tầng & Giao thức Bóng Tối [REDACTED]'
+        : dossierId === 'public'
         ? 'Bảng Tổng hợp Chỉ số Công khai Trung Hoa Đế quốc (Chinese Empire)'
         : dossierId === 'wuhan'
         ? 'Bảng Mức độ Sẵn sàng Sản xuất & Rủi ro Kỹ thuật (09/03/2023)'
@@ -770,7 +907,9 @@ export async function exportToDocx(
     makeHairlineDivider(),
     makeSectionKicker('Phần IV · Khuyến cáo Hành động Cần thiết'),
     makeHeading1(
-      dossierId === 'public'
+      dossierId === 'blackshores'
+        ? 'Khuyến cáo Bảo toàn Vỏ bọc 1952, Tối ưu Giao thức Bóng Tối & Hạ tầng Ngầm U-01..U-04'
+        : dossierId === 'public'
         ? 'Khuyến cáo Điều phối Ngũ Viện, Đệm Vàng +15% & Nâng HDI Vượt 0,910'
         : 'Lộ trình Hành động Chiến lược cho Triều đình Nam Kinh'
     )
@@ -858,7 +997,9 @@ export async function exportToDocx(
                 children: [
                   new TextRun({
                     text:
-                      dossierId === 'public'
+                      dossierId === 'blackshores'
+                        ? `AMETHYST AIS  ·  ${bundle.meta.documentRef}  ·  HẮC HẢI NGẠN (黑海岸)`
+                        : dossierId === 'public'
                         ? `AMETHYST AIS  ·  ${bundle.meta.documentRef}  ·  MINH ĐÌNH · CHINESE EMPIRE`
                         : `AMETHYST ADAPTIVE INTELLIGENCE SYSTEM  ·  ${bundle.meta.documentRef}  ·  TRIỀU ĐÌNH NAM KINH`,
                     font: FONT_SANS,
@@ -911,7 +1052,35 @@ export function buildMarkdownText(
     `> **Hồ sơ:** \`${bundle.meta.documentRef}\` · **Cơ quan:** ${bundle.meta.authority} · **Bối cảnh:** ${bundle.meta.periodCovered}`,
     `> **Phân loại:** ${bundle.meta.classification}`,
     '',
-    ...(dossierId === 'public'
+    ...(dossierId === 'blackshores'
+      ? [
+          '## Phụ lục Tối mật: Giao thức Bóng Tối 4 Lớp, 4 Phân khu Ngầm & Nhật ký Sự cố [REDACTED]',
+          '',
+          '### 1. Hệ thống Giữ Bí Mật 4 Lớp (Giao thức Bóng Tối)',
+          '',
+          '| Lớp | Tên hệ thống | Phạm vi | Cơ chế & Biện pháp kiểm soát |',
+          '| :--- | :--- | :--- | :--- |',
+          ...SHADOW_PROTOCOL_LAYERS.map(
+            (l) => `| **${l.code}** | **${l.name}** | ${l.range} | ${l.mechanism} ${l.countermeasure} |`
+          ),
+          '',
+          '### 2. Bốn (4) Phân khu Khu vực Ngầm (Black Shores Underground Region)',
+          '',
+          ...UNDERGROUND_SUBSECTORS.map(
+            (s) =>
+              `- **[${s.code}] ${s.name}** (*${s.depth} · ${s.clearance} · Thời điểm: ${s.redactedTimestamp}*): ${s.functionSummary}`
+          ),
+          '',
+          '### 3. Nhật ký Sự cố Bảo mật (Ngày tháng bị che mật)',
+          '',
+          ...CLASSIFIED_INCIDENTS.flatMap((inc) => [
+            `- **${inc.id} · ${inc.redactedDate} · ${inc.perimeter}** — **${inc.title}**`,
+            `  - *Phản ứng Giao thức Bóng Tối:* ${inc.response}`,
+            `  - *Kết cục:* ${inc.outcome}`,
+          ]),
+          '',
+        ]
+      : dossierId === 'public'
       ? [
           '## Bảng Thông số Công khai Chính thức',
           '',
@@ -969,7 +1138,9 @@ export function buildMarkdownText(
   }
 
   const part2Title =
-    dossierId === 'public'
+    dossierId === 'blackshores'
+      ? '## Phần II. Năm Trụ cột Phân tích Đặc khu Hắc Hải Ngạn'
+      : dossierId === 'public'
       ? '## Phần II. Năm Trụ cột Thông tin Công khai Quốc gia'
       : dossierId === 'wuhan'
       ? '## Phần II. Hồ sơ Hạng mục Nghiên cứu & Sản xuất'
@@ -989,13 +1160,21 @@ export function buildMarkdownText(
     }
     lines.push(
       '',
-      `> **${dossierId === 'public' ? 'Ý nghĩa Hiến định & Vị thế Quốc tế' : 'Đòn bẩy của Đế chế Trung Hoa'}:** ${actor.imperialLeverage}`,
+      `> **${
+        dossierId === 'blackshores'
+          ? 'Giá trị Chiến lược cho Trung Hoa Đế Quốc'
+          : dossierId === 'public'
+          ? 'Ý nghĩa Hiến định & Vị thế Quốc tế'
+          : 'Đòn bẩy của Đế chế Trung Hoa'
+      }:** ${actor.imperialLeverage}`,
       ''
     );
   }
 
   const mdTableHeader =
-    dossierId === 'public'
+    dossierId === 'blackshores'
+      ? '| Hạng mục Đặc khu | Thông số / Tọa độ | Phạm vi / Cấu trúc | Cơ chế Vận hành | Trạng thái / Rủi ro | Ưu tiên Bảo mật |'
+      : dossierId === 'public'
       ? '| Hạng mục Công khai | Thông số Chính thức | Chỉ số Quy đổi / Chuẩn hóa | Giá trị Cốt lõi | Trạng thái / Biến số | Định hướng Công báo |'
       : dossierId === 'wuhan'
       ? '| Hạng mục / Đề án | Trình độ Công nghệ | Chỉ số Sẵn sàng | Chuỗi cung ứng | Rủi ro Kỹ thuật | Quyết sách Ưu tiên |'

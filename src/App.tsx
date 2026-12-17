@@ -8,6 +8,7 @@ import { StrategicMap } from './components/StrategicMap';
 import { FacilityInspector } from './components/FacilityInspector';
 import { KansenClassifiedSection } from './components/KansenClassifiedSection';
 import { PublicProfilePanel } from './components/PublicProfilePanel';
+import { BlackShoresInspector } from './components/BlackShoresInspector';
 import {
   buildMarkdownText,
   DossierId,
@@ -25,8 +26,8 @@ const HORIZON_FILTERS: { id: HorizonId | 'all'; label: string }[] = [
 ];
 
 export default function App() {
-  const [dossierId, setDossierId] = useState<DossierId>('public');
-  const [selectedActorId, setSelectedActorId] = useState<string>('constitution');
+  const [dossierId, setDossierId] = useState<DossierId>('blackshores');
+  const [selectedActorId, setSelectedActorId] = useState<string>('stormy-seas');
   const [horizonFilter, setHorizonFilter] = useState<HorizonId | 'all'>('all');
   const [selectedPostureId, setSelectedPostureId] =
     useState<StrategicPosture['id']>('wedge');
@@ -39,7 +40,9 @@ export default function App() {
     setDossierId(nextId);
     setHorizonFilter('all');
     setSelectedPostureId('wedge');
-    if (nextId === 'public') {
+    if (nextId === 'blackshores') {
+      setSelectedActorId('stormy-seas');
+    } else if (nextId === 'public') {
       setSelectedActorId('constitution');
     } else if (nextId === 'wuhan') {
       setSelectedActorId('exoskeleton');
@@ -119,7 +122,9 @@ export default function App() {
               href="#ban-do"
               className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              {dossierId === 'public'
+              {dossierId === 'blackshores'
+                ? 'Sơ đồ 2 Tầng & Bóng Tối'
+                : dossierId === 'public'
                 ? 'Niên giám công khai'
                 : dossierId === 'wuhan'
                 ? 'Cơ sở & Dự án'
@@ -167,7 +172,7 @@ export default function App() {
               </p>
             </div>
             <p className="font-sans text-xs text-slate-400 max-w-md">
-              Kho Lưu trữ Chuyên đề Hoàng gia (12/2022 – 03/2023) · Chọn hồ sơ để truy xuất dữ liệu, mô phỏng quyết sách và xuất văn bản
+              Kho Lưu trữ Chuyên đề Hoàng gia (05 Hồ sơ · Gồm Đặc khu [REDACTED]) · Chọn hồ sơ để truy xuất dữ liệu, mô phỏng quyết sách và xuất văn bản
             </p>
           </div>
 
@@ -176,6 +181,19 @@ export default function App() {
             role="tablist"
             aria-label="Chọn hồ sơ báo cáo"
           >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={dossierId === 'blackshores'}
+              onClick={() => handleSwitchDossier('blackshores')}
+              className={`px-3.5 py-2 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs ${
+                dossierId === 'blackshores'
+                  ? 'bg-[#9333EA] text-[#FAF5FF]'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-[#131929]'
+              }`}
+            >
+              Hồ sơ 05 · Hắc Hải Ngạn [REDACTED]
+            </button>
             <button
               type="button"
               role="tab"
@@ -257,7 +275,11 @@ export default function App() {
             {/* Technical Briefing Metadata Console */}
             <aside className="lg:col-span-4 border border-[#242D42] bg-[#0D111C] p-6">
               <h2 className="font-display text-sm font-semibold tracking-wider text-slate-100 pb-3 border-b border-[#242D42]">
-                {dossierId === 'public' ? 'Thông số Hồ sơ Công khai' : 'Thông số Hồ sơ Tình báo'}
+                {dossierId === 'blackshores'
+                  ? 'Thông số Hồ sơ Tối mật Đặc khu'
+                  : dossierId === 'public'
+                  ? 'Thông số Hồ sơ Công khai'
+                  : 'Thông số Hồ sơ Tình báo'}
               </h2>
               <dl className="divide-y divide-[#1E2638] font-sans text-sm">
                 <div className="py-3 flex justify-between gap-4">
@@ -272,24 +294,40 @@ export default function App() {
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {dossierId === 'public' ? 'Hoàng đế & Thể chế' : 'Thủ đô & Thể chế'}
+                    {dossierId === 'blackshores'
+                      ? 'Ngày lập hồ sơ'
+                      : dossierId === 'public'
+                      ? 'Hoàng đế & Thể chế'
+                      : 'Thủ đô & Thể chế'}
                   </dt>
-                  <dd className="font-medium text-slate-100 text-right text-xs sm:text-sm">
-                    {dossierId === 'public'
+                  <dd
+                    className={`font-medium text-right text-xs sm:text-sm ${
+                      dossierId === 'blackshores'
+                        ? 'font-mono text-[#FB7185]'
+                        : 'text-slate-100'
+                    }`}
+                  >
+                    {dossierId === 'blackshores'
+                      ? '[██/██/████ · REDACTED]'
+                      : dossierId === 'public'
                       ? 'Trần Chiêu Khiên (Nữ) · Quân chủ lập hiến'
                       : 'Nam Kinh · Quân chủ Chuyên chế'}
                   </dd>
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {dossierId === 'public'
+                    {dossierId === 'blackshores'
+                      ? 'Tọa độ & Vành đai'
+                      : dossierId === 'public'
                       ? 'Thủ đô & Lập pháp'
                       : dossierId === 'wuhan'
                       ? 'Địa điểm kiểm định'
                       : 'Đối tác trọng tâm'}
                   </dt>
                   <dd className="font-medium text-[#C084FC] text-right text-xs sm:text-sm">
-                    {dossierId === 'public'
+                    {dossierId === 'blackshores'
+                      ? 'Tây Caroline · Stormy Seas 180 nm'
+                      : dossierId === 'public'
                       ? 'Minh Đình · Lập Pháp Viện (Thượng/Hạ)'
                       : dossierId === 'wuhan'
                       ? 'Cách Vũ Hán 37 km (Hồ Bắc)'
@@ -300,14 +338,18 @@ export default function App() {
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {dossierId === 'public'
+                    {dossierId === 'blackshores'
+                      ? 'Mạng lưới bảo mật'
+                      : dossierId === 'public'
                       ? 'Tiền tệ & Dự trữ'
                       : dossierId === 'wuhan'
                       ? 'Hạng mục thanh tra'
                       : 'Trục thách thức'}
                   </dt>
                   <dd className="font-medium text-slate-100 text-right text-xs sm:text-sm">
-                    {dossierId === 'public'
+                    {dossierId === 'blackshores'
+                      ? 'Giao thức Bóng Tối 4 Lớp'
+                      : dossierId === 'public'
                       ? 'Hoàng Long Tệ · 4.161+ tấn vàng (IMF)'
                       : dossierId === 'wuhan'
                       ? 'Exosuit · Pin Niobium · KAN-SEN'
@@ -370,7 +412,54 @@ export default function App() {
           </div>
 
           {/* 4-Column Full-Width Key Diagnostic Telemetry Strip */}
-          {dossierId === 'public' ? (
+          {dossierId === 'blackshores' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#242D42] divide-y sm:divide-y-0 sm:divide-x divide-[#242D42] bg-[#0D111C]">
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">
+                  Tọa độ Tây Caroline
+                </p>
+                <p className="font-mono text-base font-semibold tabular-nums text-slate-50 mt-1.5">
+                  6°30′–8°15′B · 142°40′–145°10′Đ
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  Bắc Papua New Guinea · Đông Philippines · Đá bazan đen
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">
+                  Dị thường Stormy Seas
+                </p>
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#C084FC] mt-1.5">
+                  ~180 hải lý · Cấm 50 nm
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  Mạch thủy nhiệt + Đối lưu lệch pha · Vỏ bọc 1952
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">
+                  Kiến thiết Hai Tầng (1966+)
+                </p>
+                <p className="font-display text-lg font-semibold text-slate-50 mt-1.5">
+                  Bề mặt ↔ Ngầm &gt;300m
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  4 Phân khu U-01..U-04 · Địa nhiệt &amp; Cảng tàu ngầm
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">
+                  Giao thức Bóng Tối &amp; Ngày lập
+                </p>
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#FB7185] mt-1.5">
+                  4 Lớp · [██/██/████]
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  EW · Hạ âm 17–19 Hz/ELF · Gieo mây 20–30 phút
+                </p>
+              </div>
+            </div>
+          ) : dossierId === 'public' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#242D42] divide-y sm:divide-y-0 sm:divide-x divide-[#242D42] bg-[#0D111C]">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
@@ -566,14 +655,18 @@ export default function App() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="font-mono text-xs text-[#C084FC]">
-                {dossierId === 'public'
+                {dossierId === 'blackshores'
+                  ? 'Mặt cắt Địa chất Hai Tầng, Radar 180 Hải lý & Giao thức Bóng Tối 4 Lớp'
+                  : dossierId === 'public'
                   ? 'Niên giám Quốc gia, Cơ cấu Ngũ Viện 15 Bộ & Kho Vàng IMF'
                   : dossierId === 'wuhan'
                   ? 'Hồ sơ Thực địa & Kiểm định Hạng mục'
                   : 'Phân tích Không gian Chiến lược'}
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1">
-                {dossierId === 'public'
+                {dossierId === 'blackshores'
+                  ? 'Đặc khu Mật Hắc Hải Ngạn (黑海岸): Archipelago, Underground Region & Stormy Seas'
+                  : dossierId === 'public'
                   ? 'Thông tin Công khai Trung Hoa Đế quốc (Chinese Empire)'
                   : dossierId === 'wuhan'
                   ? 'Viện Nghiên cứu Robot học Quốc gia & Tiến độ Bốn Đề án'
@@ -588,7 +681,9 @@ export default function App() {
               className="flex flex-wrap items-center gap-1 p-1 bg-[#0D111C] border border-[#242D42] rounded-xs"
               role="tablist"
               aria-label={
-                dossierId === 'public'
+                dossierId === 'blackshores'
+                  ? 'Chọn trụ cột đặc khu Hắc Hải Ngạn'
+                  : dossierId === 'public'
                   ? 'Chọn trụ cột thông tin công khai'
                   : dossierId === 'wuhan'
                   ? 'Chọn đề án nghiên cứu'
@@ -617,7 +712,13 @@ export default function App() {
             </div>
           </div>
 
-          {dossierId === 'public' ? (
+          {dossierId === 'blackshores' ? (
+            <BlackShoresInspector
+              pillars={bundle.actors}
+              selectedId={selectedActorId}
+              onSelect={setSelectedActorId}
+            />
+          ) : dossierId === 'public' ? (
             <PublicProfilePanel
               pillars={bundle.actors}
               selectedId={selectedActorId}
@@ -649,7 +750,9 @@ export default function App() {
               Phần I · Đánh giá Tình hình Hiện tại
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1 text-balance">
-              {dossierId === 'public'
+              {dossierId === 'blackshores'
+                ? 'Hắc Hải Ngạn (黑海岸): Stormy Seas 180 Hải lý, Lịch sử 1698–1965 & Phòng vệ 4 Lớp'
+                : dossierId === 'public'
                 ? 'Hồ sơ Công khai: Ngũ Viện Minh Đình, Kinh tế 49,26T PPP & Kho Vàng 4.161+ Tấn'
                 : dossierId === 'wuhan'
                 ? 'Kiểm định Kỹ thuật tại Tổ hợp Cách Vũ Hán 37 km (09/03/2023)'
@@ -706,14 +809,18 @@ export default function App() {
           <div className="pt-8 border-t border-[#242D42] space-y-4">
             <div>
               <h3 className="font-display text-xl font-semibold text-slate-50">
-                {dossierId === 'public'
+                {dossierId === 'blackshores'
+                  ? 'Bảng Kiểm toán Địa vật lý, Tổ hợp Hai Tầng & Giao thức Bóng Tối [REDACTED]'
+                  : dossierId === 'public'
                   ? 'Bảng Tổng hợp Chỉ số Công khai Quốc gia Trung Hoa Đế quốc'
                   : dossierId === 'wuhan'
                   ? 'Bảng Tổng hợp Mức độ Sẵn sàng Sản xuất & Rủi ro Kỹ thuật'
                   : 'Bảng Cân đối Tương quan Lực lượng & Xu hướng Chuyển dịch'}
               </h3>
               <p className="font-sans text-xs text-slate-400 mt-1">
-                {dossierId === 'public'
+                {dossierId === 'blackshores'
+                  ? 'Hồ sơ Niêm phong Bộ An ninh Đế Quốc · Ngày lập [██/██/████ · REDACTED] · Tọa độ Tây Caroline'
+                  : dossierId === 'public'
                   ? 'Niên giám Công khai Chính thức Minh Đình · CST (UTC+8) · +86 · ISO CN · .cn / .中国 / .中國 / .hk'
                   : dossierId === 'wuhan'
                   ? 'Dữ liệu kiểm định của Amethyst Adaptive Intelligence System tại cơ sở Vũ Hán ngày 09/03/2023'
@@ -725,7 +832,16 @@ export default function App() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#242D42] bg-[#131929] font-sans text-xs font-semibold text-slate-300">
-                    {dossierId === 'public' ? (
+                    {dossierId === 'blackshores' ? (
+                      <>
+                        <th className="py-3 px-4">Hạng mục Đặc khu</th>
+                        <th className="py-3 px-4">Thông số / Tọa độ</th>
+                        <th className="py-3 px-4">Phạm vi / Cấu trúc</th>
+                        <th className="py-3 px-4">Cơ chế Vận hành</th>
+                        <th className="py-3 px-4">Trạng thái / Rủi ro</th>
+                        <th className="py-3 px-4">Ưu tiên Bảo mật</th>
+                      </>
+                    ) : dossierId === 'public' ? (
                       <>
                         <th className="py-3 px-4">Hạng mục Công khai</th>
                         <th className="py-3 px-4">Thông số Chính thức</th>
@@ -788,7 +904,9 @@ export default function App() {
                 Phần II · Khuyến cáo Hành động Cần thiết
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1">
-                {dossierId === 'public'
+                {dossierId === 'blackshores'
+                  ? 'Khuyến cáo Bảo toàn Vỏ bọc 1952, Tối ưu Giao thức Bóng Tối & Hạ tầng Ngầm U-01..U-04'
+                  : dossierId === 'public'
                   ? 'Khuyến cáo Điều phối Ngũ Viện, Đệm Vàng +15% & Nâng HDI Vượt 0,910'
                   : dossierId === 'wuhan'
                   ? 'Lộ trình Sản xuất Exoskeleton, Pin Niobium & KAN-SEN'
@@ -886,7 +1004,9 @@ export default function App() {
                 Mô phỏng Quyết sách Ngự lâm
               </p>
               <h3 className="font-display text-2xl font-semibold text-slate-50 mt-1">
-                {dossierId === 'public'
+                {dossierId === 'blackshores'
+                  ? 'So sánh Ba Phương án Bảo mật & Vận hành Đặc khu Hắc Hải Ngạn'
+                  : dossierId === 'public'
                   ? 'So sánh Ba Phương án Quản trị Ngũ Viện & Điều hành Kho Vàng 4.161+ Tấn'
                   : dossierId === 'wuhan'
                   ? 'So sánh Ba Phương án Phân bổ Ngân sách Viện Vũ Hán'
@@ -940,7 +1060,9 @@ export default function App() {
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
                     <div className="bg-[#131929] border border-[#242D42] p-3.5">
                       <dt className="font-sans text-xs text-slate-400">
-                        {dossierId === 'public'
+                        {dossierId === 'blackshores'
+                          ? 'Độ Kín Bí mật & An ninh Vành đai'
+                          : dossierId === 'public'
                           ? 'Chỉ số Phát triển & Bình đẳng'
                           : dossierId === 'wuhan'
                           ? 'Hiệu quả Trang bị Exoskeleton'
@@ -954,7 +1076,9 @@ export default function App() {
                     </div>
                     <div className="bg-[#131929] border border-[#242D42] p-3.5">
                       <dt className="font-sans text-xs text-slate-400">
-                        {dossierId === 'public'
+                        {dossierId === 'blackshores'
+                          ? 'Tự chủ Năng lượng & Hậu cần Ngầm'
+                          : dossierId === 'public'
                           ? 'Bản vị 28.100 CN¥ & Kho Vàng'
                           : dossierId === 'wuhan'
                           ? 'Tiến độ Pin Niobium & KAN-SEN'
@@ -968,7 +1092,9 @@ export default function App() {
                     </div>
                     <div className="bg-[#131929] border border-[#242D42] p-3.5">
                       <dt className="font-sans text-xs text-slate-400">
-                        Nguy cơ Cô lập / Vòng vây QTCS
+                        {dossierId === 'blackshores'
+                          ? 'Nguy cơ Bị Lộ / Soi chiếu Ngoại quốc'
+                          : 'Nguy cơ Cô lập / Vòng vây QTCS'}
                       </dt>
                       <dd className="font-sans text-sm font-semibold text-[#FB7185] mt-1">
                         {activePosture.projectedOutcome.encirclementRisk}
@@ -976,7 +1102,9 @@ export default function App() {
                     </div>
                     <div className="bg-[#131929] border border-[#242D42] p-3.5">
                       <dt className="font-sans text-xs text-slate-400">
-                        Chi phí &amp; Ma sát Nội trị
+                        {dossierId === 'blackshores'
+                          ? 'Chi phí Vận hành & Ổn định Nhân sự'
+                          : 'Chi phí & Ma sát Nội trị'}
                       </dt>
                       <dd className="font-sans text-sm font-semibold text-slate-100 mt-1">
                         {activePosture.projectedOutcome.domesticCost}
@@ -1026,7 +1154,9 @@ export default function App() {
             Amethyst Adaptive Intelligence System (-An Imperial General Intelligence System-) · Hồ sơ {bundle.meta.documentRef}
           </span>
           <span>
-            {dossierId === 'public'
+            {dossierId === 'blackshores'
+              ? 'Hồ sơ Tối mật Bộ An ninh Đế Quốc · Đặc khu Hắc Hải Ngạn (黑海岸) · Giao thức Bóng Tối Cấp 4 · [REDACTED]'
+              : dossierId === 'public'
               ? 'Công báo Chính thức Trung Hoa Đế quốc (Chinese Empire) · Thủ đô Minh Đình · .cn / .中国 / .中國 / .hk'
               : 'Lưu hành nội bộ cho kịch bản địa chính trị Đế chế Trung Hoa (Kinh đô Nam Kinh · Hậu Nội chiến Mỹ 2022)'}
           </span>
