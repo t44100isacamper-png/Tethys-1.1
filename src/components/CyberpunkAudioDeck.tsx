@@ -15,14 +15,20 @@ import {
   AlertTriangle,
   X,
   ExternalLink,
+  Upload,
 } from 'lucide-react';
+
+export type SoundtrackKind = 'hybrid' | 'audio' | 'local' | 'youtube';
+type ActiveEngine = 'html5' | 'youtube';
 
 export interface SoundtrackItem {
   id: string;
-  youtubeId: string;
+  kind: SoundtrackKind;
+  audioUrl?: string;
+  youtubeId?: string;
   title: string;
   subtitle: string;
-  sourceUrl: string;
+  sourceUrl?: string;
   isDefault?: boolean;
 }
 
@@ -49,6 +55,7 @@ interface YTNamespace {
     options: {
       height?: string | number;
       width?: string | number;
+      host?: string;
       videoId: string;
       playerVars?: Record<string, string | number>;
       events?: {
@@ -81,6 +88,8 @@ const STORAGE_PREFS_KEY = 'amethyst_ais_audio_prefs_v1';
 const DEFAULT_SOUNDTRACKS: SoundtrackItem[] = [
   {
     id: 'default-01',
+    kind: 'hybrid',
+    audioUrl: '/audio/track1.mp3',
     youtubeId: 'kzAZ7T_MMSI',
     title: 'A Long, Long Winter',
     subtitle: 'Wuthering Waves · Fly Toward Spring OST',
@@ -89,6 +98,8 @@ const DEFAULT_SOUNDTRACKS: SoundtrackItem[] = [
   },
   {
     id: 'default-02',
+    kind: 'hybrid',
+    audioUrl: '/audio/track2.mp3',
     youtubeId: 'uOkrze-EcvQ',
     title: 'Lake Where Causality Halts',
     subtitle: 'Wuthering Waves · Fly Toward Spring OST',
@@ -128,7 +139,12 @@ function extractYouTubeId(raw: string): string | null {
       return seg && /^[a-zA-Z0-9_-]{11}$/.test(seg) ? seg : null;
     }
 
-    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
+    if (
+      host === 'youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'music.youtube.com' ||
+      host === 'youtube-nocookie.com'
+    ) {
       const vParam = url.searchParams.get('v');
       if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) {
         return vParam;
@@ -145,6 +161,41 @@ function extractYouTubeId(raw: string): string | null {
   return null;
 }
 
+function normalizeAudioUrl(raw: string): string | null {
+  const input = raw.trim();
+  if (!input) return null;
+
+  if (input.startsWith('/')) {
+    return input;
+  }
+
+  try {
+    const url = new URL(input);
+    if (url.protocol === 'https:' || url.protocol === 'http:') {
+      return url.toString();
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function deriveTitleFromAudioPath(rawPath: string, fallbackIndex: number): string {
+  try {
+    const clean = rawPath.split('?')[0].split('#')[0];
+    const lastSeg = clean.split('/').filter(Boolean).pop();
+    if (lastSeg) {
+      const decoded = decodeURIComponent(lastSeg).replace(/\.[a-z0-9]{2,5}$/i, '');
+      const prettified = decoded.replace(/[-_]+/g, ' ').trim();
+      if (prettified.length > 0) return prettified;
+    }
+  } catch {
+    // Fallback below
+  }
+  return `Audio Track #${String(fallbackIndex).padStart(2, '0')}`;
+}
+
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
   const total = Math.floor(seconds);
@@ -157,15 +208,48 @@ function loadSavedTracks(): SoundtrackItem[] {
   try {
     const raw = localStorage.getItem(STORAGE_TRACKS_KEY);
     if (!raw) return DEFAULT_SOUNDTRACKS;
-    const custom = JSON.parse(raw) as SoundtrackItem[];
+    const custom = JSON.parse(raw) as Partial<SoundtrackItem>[];
     if (!Array.isArray(custom)) return DEFAULT_SOUNDTRACKS;
-    const validCustom = custom.filter(
-      (item) =>
-        item &&
+
+    const validCustom: SoundtrackItem[] = [];
+    for (const item of custom) {
+      if (!item || !item.id || !item.title) continue;
+      if (item.kind === 'local') continue; // Blob URLs do not survive reloads
+
+      if (
+        item.kind === 'audio' &&
+        typeof item.audioUrl === 'string' &&
+        item.audioUrl.length > 0
+      ) {
+        validCustom.push({
+          id: item.id,
+          kind: 'audio',
+          audioUrl: item.audioUrl,
+          title: item.title,
+          subtitle: item.subtitle || 'Audio URL · HTML5',
+          sourceUrl: item.sourceUrl || item.audioUrl,
+          isDefault: false,
+        });
+        continue;
+      }
+
+      if (
         typeof item.youtubeId === 'string' &&
         /^[a-zA-Z0-9_-]{11}$/.test(item.youtubeId) &&
         !DEFAULT_SOUNDTRACKS.some((d) => d.youtubeId === item.youtubeId)
-    );
+      ) {
+        validCustom.push({
+          id: item.id,
+          kind: 'youtube',
+          youtubeId: item.youtubeId,
+          title: item.title,
+          subtitle: item.subtitle || 'YouTube · Soundtrack tự thêm',
+          sourceUrl: item.sourceUrl || `https://youtu.be/${item.youtubeId}`,
+          isDefault: false,
+        });
+      }
+    }
+
     return [...DEFAULT_SOUNDTRACKS, ...validCustom];
   } catch {
     return DEFAULT_SOUNDTRACKS;
@@ -196,6 +280,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
   const [playlist, setPlaylist] = useState<SoundtrackItem[]>(() => loadSavedTracks());
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [status, setStatus] = useState<PlaybackStatus>('idle');
+  const [activeEngine, setActiveEngine] = useState<ActiveEngine>('html5');
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);
   const [volume, setVolume] = useState<number>(initialPrefs.volume);
@@ -211,32 +296,40 @@ export const CyberpunkAudioDeck: React.FC = () => {
   const [isAddingTrack, setIsAddingTrack] = useState<boolean>(false);
 
   const deckContainerRef = useRef<HTMLDivElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const ytMountRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const playerReadyRef = useRef<boolean>(false);
-  const pendingPlayRef = useRef<boolean>(false);
+  const ytInitializingRef = useRef<boolean>(false);
+  const pendingYtTargetRef = useRef<{ videoId: string; autoPlay: boolean } | null>(null);
   const isSeekingRef = useRef<boolean>(false);
+  const autoPlayWantedRef = useRef<boolean>(false);
+  const mp3FailedIdsRef = useRef<Set<string>>(new Set());
+  const localObjectUrlsRef = useRef<Set<string>>(new Set());
 
-  // Keep refs synced for YT callbacks
+  // Synced refs for callbacks (prevents stale closures)
   const playlistRef = useRef<SoundtrackItem[]>(playlist);
   const currentIndexRef = useRef<number>(currentIndex);
   const loopModeRef = useRef<LoopMode>(loopMode);
   const volumeRef = useRef<number>(volume);
   const isMutedRef = useRef<boolean>(isMuted);
+  const activeEngineRef = useRef<ActiveEngine>(activeEngine);
 
   playlistRef.current = playlist;
   currentIndexRef.current = currentIndex;
   loopModeRef.current = loopMode;
   volumeRef.current = volume;
   isMutedRef.current = isMuted;
+  activeEngineRef.current = activeEngine;
 
   const activeTrack = playlist[currentIndex] ?? playlist[0];
 
-  // Persist custom tracks
+  // Persist custom URL tracks (exclude default & session-only local Blob files)
   useEffect(() => {
     try {
-      const customTracks = playlist.filter((t) => !t.isDefault);
-      localStorage.setItem(STORAGE_TRACKS_KEY, JSON.stringify(customTracks));
+      const persistable = playlist.filter((t) => !t.isDefault && t.kind !== 'local');
+      localStorage.setItem(STORAGE_TRACKS_KEY, JSON.stringify(persistable));
     } catch {
       // Ignore storage quota errors
     }
@@ -250,6 +343,37 @@ export const CyberpunkAudioDeck: React.FC = () => {
       // Ignore storage quota errors
     }
   }, [volume, loopMode]);
+
+  // Sync HTML5 audio volume & mute
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = Math.max(0, Math.min(1, volume / 100));
+    audio.muted = isMuted;
+  }, [volume, isMuted]);
+
+  // Cleanup YouTube player and local Blob URLs on unmount
+  useEffect(() => {
+    return () => {
+      if (playerRef.current) {
+        try {
+          playerRef.current.destroy();
+        } catch {
+          // Ignore destroy failure
+        }
+        playerRef.current = null;
+        playerReadyRef.current = false;
+      }
+      localObjectUrlsRef.current.forEach((blobUrl) => {
+        try {
+          URL.revokeObjectURL(blobUrl);
+        } catch {
+          // Ignore revoke failure
+        }
+      });
+      localObjectUrlsRef.current.clear();
+    };
+  }, []);
 
   // Close drawer on outside click or Escape
   useEffect(() => {
@@ -270,171 +394,263 @@ export const CyberpunkAudioDeck: React.FC = () => {
     };
   }, [isDrawerOpen]);
 
-  const switchToTrack = useCallback((nextIdx: number, autoPlay: boolean) => {
-    const list = playlistRef.current;
-    if (list.length === 0) return;
-    const bounded = ((nextIdx % list.length) + list.length) % list.length;
-    const targetTrack = list[bounded];
-
-    setCurrentIndex(bounded);
-    setCurrentTime(0);
-    setDuration(0);
-    setErrorMessage(null);
-
-    if (playerReadyRef.current && playerRef.current) {
-      if (autoPlay) {
-        setStatus('loading');
-        playerRef.current.loadVideoById(targetTrack.youtubeId);
-      } else {
-        setStatus('paused');
-        playerRef.current.cueVideoById(targetTrack.youtubeId);
-      }
-    } else if (autoPlay) {
-      pendingPlayRef.current = true;
-      setStatus('loading');
+  const stopHtml5Engine = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    try {
+      audio.pause();
+    } catch {
+      // Ignore pause error
     }
   }, []);
 
-  // Load & mount persistent YouTube IFrame API player
-  useEffect(() => {
-    let cancelled = false;
+  const stopYouTubeEngine = useCallback(() => {
+    if (playerReadyRef.current && playerRef.current) {
+      try {
+        playerRef.current.pauseVideo();
+      } catch {
+        // Ignore pause error
+      }
+    }
+  }, []);
 
-    const initPlayer = () => {
-      if (cancelled || !ytMountRef.current || !window.YT?.Player || playerRef.current) return;
+  // Forward ref for track advance callback so both engines share identical loop logic
+  const playTrackAtIndexRef = useRef<(idx: number, autoPlay: boolean) => void>(() => {});
 
-      const initialTrack = playlistRef.current[currentIndexRef.current] ?? DEFAULT_SOUNDTRACKS[0];
-      playerRef.current = new window.YT.Player(ytMountRef.current, {
-        height: '200',
-        width: '200',
-        videoId: initialTrack.youtubeId,
-        playerVars: {
-          autoplay: 0,
-          controls: 0,
-          disablekb: 1,
-          enablejsapi: 1,
-          fs: 0,
-          iv_load_policy: 3,
-          modestbranding: 1,
-          playsinline: 1,
-          rel: 0,
-          origin: window.location.origin,
-        },
-        events: {
-          onReady: (event) => {
-            if (cancelled) return;
-            playerReadyRef.current = true;
-            event.target.setVolume(volumeRef.current);
-            if (isMutedRef.current) {
-              event.target.mute();
-            } else {
-              event.target.unMute();
-            }
-            const d = event.target.getDuration();
-            if (Number.isFinite(d) && d > 0) setDuration(d);
+  const handleTrackEnded = useCallback(() => {
+    const mode = loopModeRef.current;
+    const list = playlistRef.current;
+    const idx = currentIndexRef.current;
+    if (list.length === 0) return;
 
-            if (pendingPlayRef.current) {
-              pendingPlayRef.current = false;
-              const currentTrack = playlistRef.current[currentIndexRef.current];
-              if (currentTrack && currentTrack.youtubeId !== initialTrack.youtubeId) {
-                event.target.loadVideoById(currentTrack.youtubeId);
-              } else {
-                event.target.playVideo();
-              }
-            } else {
-              setStatus('paused');
-            }
-          },
-          onStateChange: (event) => {
-            if (cancelled) return;
-            const state = event.data;
-            const YTState = window.YT?.PlayerState;
-            if (!YTState) return;
+    if (mode === 'one') {
+      if (activeEngineRef.current === 'html5' && audioRef.current) {
+        audioRef.current.currentTime = 0;
+        void audioRef.current.play().catch(() => setStatus('paused'));
+      } else if (activeEngineRef.current === 'youtube' && playerRef.current && playerReadyRef.current) {
+        playerRef.current.seekTo(0, true);
+        playerRef.current.playVideo();
+      }
+      return;
+    }
 
-            if (state === YTState.PLAYING) {
-              setStatus('playing');
-              setErrorMessage(null);
-              const d = event.target.getDuration();
-              if (Number.isFinite(d) && d > 0) setDuration(d);
-            } else if (state === YTState.PAUSED) {
-              setStatus('paused');
-            } else if (state === YTState.BUFFERING) {
-              setStatus('loading');
-            } else if (state === YTState.ENDED) {
-              const mode = loopModeRef.current;
-              const list = playlistRef.current;
-              const idx = currentIndexRef.current;
+    if (mode === 'all') {
+      playTrackAtIndexRef.current((idx + 1) % list.length, true);
+      return;
+    }
 
-              if (mode === 'one') {
-                event.target.seekTo(0, true);
-                event.target.playVideo();
-              } else if (mode === 'all') {
-                const nextIdx = (idx + 1) % list.length;
-                setCurrentIndex(nextIdx);
-                setCurrentTime(0);
-                setDuration(0);
-                setStatus('loading');
-                event.target.loadVideoById(list[nextIdx].youtubeId);
-              } else if (idx < list.length - 1) {
-                const nextIdx = idx + 1;
-                setCurrentIndex(nextIdx);
-                setCurrentTime(0);
-                setDuration(0);
-                setStatus('loading');
-                event.target.loadVideoById(list[nextIdx].youtubeId);
-              } else {
-                setStatus('paused');
-              }
-            }
-          },
-          onError: (event) => {
-            if (cancelled) return;
-            setStatus('error');
-            const code = event.data;
-            if (code === 101 || code === 150) {
-              setErrorMessage('Chủ kênh YouTube tắt quyền nhúng video này. Hãy chuyển bài khác.');
-            } else {
-              setErrorMessage(`Không thể phát luồng YouTube (mã ${code}). Hãy thử chuyển bài.`);
-            }
-          },
-        },
-      });
-    };
-
-    if (window.YT?.Player) {
-      initPlayer();
+    if (idx < list.length - 1) {
+      playTrackAtIndexRef.current(idx + 1, true);
     } else {
-      const prevCallback = window.onYouTubeIframeAPIReady;
-      window.onYouTubeIframeAPIReady = () => {
-        if (prevCallback) prevCallback();
-        initPlayer();
+      setStatus('paused');
+    }
+  }, []);
+
+  const launchYouTubeFallback = useCallback(
+    (videoId: string, autoPlay: boolean) => {
+      stopHtml5Engine();
+      activeEngineRef.current = 'youtube';
+      setActiveEngine('youtube');
+      setErrorMessage(null);
+
+      if (playerReadyRef.current && playerRef.current) {
+        if (autoPlay) {
+          setStatus('loading');
+          playerRef.current.loadVideoById(videoId);
+        } else {
+          setStatus('paused');
+          playerRef.current.cueVideoById(videoId);
+        }
+        return;
+      }
+
+      pendingYtTargetRef.current = { videoId, autoPlay };
+      if (autoPlay) setStatus('loading');
+
+      const createPlayer = () => {
+        if (!ytMountRef.current || !window.YT?.Player || playerRef.current) return;
+        ytInitializingRef.current = false;
+        const target = pendingYtTargetRef.current ?? { videoId, autoPlay };
+
+        playerRef.current = new window.YT.Player(ytMountRef.current, {
+          height: '200',
+          width: '200',
+          host: 'https://www.youtube-nocookie.com',
+          videoId: target.videoId,
+          playerVars: {
+            autoplay: target.autoPlay ? 1 : 0,
+            controls: 0,
+            disablekb: 1,
+            enablejsapi: 1,
+            fs: 0,
+            iv_load_policy: 3,
+            modestbranding: 1,
+            playsinline: 1,
+            rel: 0,
+            origin: window.location.origin,
+          },
+          events: {
+            onReady: (event) => {
+              playerReadyRef.current = true;
+              event.target.setVolume(volumeRef.current);
+              if (isMutedRef.current) {
+                event.target.mute();
+              } else {
+                event.target.unMute();
+              }
+
+              const latestTarget = pendingYtTargetRef.current;
+              pendingYtTargetRef.current = null;
+              if (activeEngineRef.current !== 'youtube') return;
+
+              if (latestTarget) {
+                if (latestTarget.videoId !== target.videoId) {
+                  if (latestTarget.autoPlay) {
+                    event.target.loadVideoById(latestTarget.videoId);
+                  } else {
+                    event.target.cueVideoById(latestTarget.videoId);
+                  }
+                } else if (latestTarget.autoPlay) {
+                  event.target.playVideo();
+                } else {
+                  setStatus('paused');
+                }
+              }
+            },
+            onStateChange: (event) => {
+              if (activeEngineRef.current !== 'youtube') return;
+              const state = event.data;
+              const YTState = window.YT?.PlayerState;
+              if (!YTState) return;
+
+              if (state === YTState.PLAYING) {
+                setStatus('playing');
+                setErrorMessage(null);
+                const d = event.target.getDuration();
+                if (Number.isFinite(d) && d > 0) setDuration(d);
+              } else if (state === YTState.PAUSED) {
+                setStatus('paused');
+              } else if (state === YTState.BUFFERING) {
+                setStatus('loading');
+              } else if (state === YTState.ENDED) {
+                handleTrackEnded();
+              }
+            },
+            onError: (event) => {
+              if (activeEngineRef.current !== 'youtube') return;
+              setStatus('error');
+              const code = event.data;
+              const current = playlistRef.current[currentIndexRef.current];
+              if (code === 101 || code === 150) {
+                setErrorMessage(
+                  current?.kind === 'hybrid'
+                    ? 'YouTube chặn nhúng trên thiết bị này. Hãy thêm file MP3 vào public/audio/ hoặc chọn file từ máy.'
+                    : 'Chủ kênh YouTube tắt quyền nhúng video này. Hãy dùng link MP3 hoặc chuyển bài.'
+                );
+              } else {
+                setErrorMessage(`Không thể phát luồng YouTube (mã ${code}). Hãy thử chuyển bài.`);
+              }
+            },
+          },
+        });
       };
 
-      if (!document.getElementById('youtube-iframe-api-script')) {
-        const script = document.createElement('script');
-        script.id = 'youtube-iframe-api-script';
-        script.src = 'https://www.youtube.com/iframe_api';
-        script.async = true;
-        document.head.appendChild(script);
-      }
-    }
+      if (window.YT?.Player) {
+        createPlayer();
+      } else if (!ytInitializingRef.current) {
+        ytInitializingRef.current = true;
+        const prevCallback = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = () => {
+          if (prevCallback) prevCallback();
+          createPlayer();
+        };
 
-    return () => {
-      cancelled = true;
-      if (playerRef.current) {
-        try {
-          playerRef.current.destroy();
-        } catch {
-          // Ignore destroy failure
+        if (!document.getElementById('youtube-iframe-api-script')) {
+          const script = document.createElement('script');
+          script.id = 'youtube-iframe-api-script';
+          script.src = 'https://www.youtube.com/iframe_api';
+          script.async = true;
+          document.head.appendChild(script);
         }
-        playerRef.current = null;
-        playerReadyRef.current = false;
       }
-    };
-  }, []);
+    },
+    [handleTrackEnded, stopHtml5Engine]
+  );
 
-  // Poll playback progress while playing
+  const launchHtml5Audio = useCallback(
+    (track: SoundtrackItem, autoPlay: boolean) => {
+      const audio = audioRef.current;
+      if (!audio || !track.audioUrl) return;
+
+      stopYouTubeEngine();
+      activeEngineRef.current = 'html5';
+      setActiveEngine('html5');
+      setErrorMessage(null);
+      autoPlayWantedRef.current = autoPlay;
+
+      const currentLoadedSrc = audio.getAttribute('data-loaded-src');
+      if (currentLoadedSrc !== track.audioUrl) {
+        audio.src = track.audioUrl;
+        audio.setAttribute('data-loaded-src', track.audioUrl);
+        audio.load();
+      }
+
+      audio.volume = Math.max(0, Math.min(1, volumeRef.current / 100));
+      audio.muted = isMutedRef.current;
+
+      if (autoPlay) {
+        setStatus('loading');
+        void audio.play().catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          // Autoplay restriction or decode failure — onError handles missing files
+          if (activeEngineRef.current === 'html5' && audio.error == null) {
+            setStatus('paused');
+          }
+        });
+      } else {
+        setStatus('paused');
+      }
+    },
+    [stopYouTubeEngine]
+  );
+
+  const switchToTrack = useCallback(
+    (nextIdx: number, autoPlay: boolean) => {
+      const list = playlistRef.current;
+      if (list.length === 0) return;
+      const bounded = ((nextIdx % list.length) + list.length) % list.length;
+      const targetTrack = list[bounded];
+
+      setCurrentIndex(bounded);
+      currentIndexRef.current = bounded;
+      setCurrentTime(0);
+      setDuration(0);
+      setErrorMessage(null);
+      autoPlayWantedRef.current = autoPlay;
+
+      const shouldTryHtml5 =
+        Boolean(targetTrack.audioUrl) &&
+        (targetTrack.kind === 'audio' ||
+          targetTrack.kind === 'local' ||
+          (targetTrack.kind === 'hybrid' && !mp3FailedIdsRef.current.has(targetTrack.id)));
+
+      if (shouldTryHtml5) {
+        launchHtml5Audio(targetTrack, autoPlay);
+      } else if (targetTrack.youtubeId) {
+        launchYouTubeFallback(targetTrack.youtubeId, autoPlay);
+      } else {
+        setStatus('error');
+        setErrorMessage('Không tìm thấy nguồn phát hợp lệ cho bài này.');
+      }
+    },
+    [launchHtml5Audio, launchYouTubeFallback]
+  );
+
+  playTrackAtIndexRef.current = switchToTrack;
+
+  // Poll YouTube playback progress while playing via YouTube engine
   useEffect(() => {
-    if (status !== 'playing') return;
+    if (status !== 'playing' || activeEngine !== 'youtube') return;
     const timer = window.setInterval(() => {
       if (!playerReadyRef.current || !playerRef.current || isSeekingRef.current) return;
       try {
@@ -447,30 +663,85 @@ export const CyberpunkAudioDeck: React.FC = () => {
       }
     }, 400);
     return () => window.clearInterval(timer);
-  }, [status]);
+  }, [status, activeEngine]);
+
+  const handleHtml5Error = () => {
+    if (activeEngineRef.current !== 'html5') return;
+    const track = playlistRef.current[currentIndexRef.current];
+    if (!track) return;
+
+    // Seamless fallback from missing public/audio/trackX.mp3 to youtube-nocookie.com
+    if (track.kind === 'hybrid' && track.youtubeId) {
+      mp3FailedIdsRef.current.add(track.id);
+      const audio = audioRef.current;
+      if (audio) {
+        audio.removeAttribute('src');
+        audio.removeAttribute('data-loaded-src');
+        audio.load();
+      }
+      launchYouTubeFallback(track.youtubeId, autoPlayWantedRef.current);
+      return;
+    }
+
+    setStatus('error');
+    setErrorMessage('Không thể tải tệp âm thanh này. Hãy kiểm tra đường dẫn hoặc chuyển bài khác.');
+  };
 
   const handleTogglePlay = () => {
     if (status === 'playing') {
-      playerRef.current?.pauseVideo();
+      autoPlayWantedRef.current = false;
+      if (activeEngineRef.current === 'html5') {
+        audioRef.current?.pause();
+      } else {
+        playerRef.current?.pauseVideo();
+      }
       setStatus('paused');
       return;
     }
 
+    const current = playlistRef.current[currentIndexRef.current];
+    if (!current) return;
+
+    // First play or retry from idle/error loads the track cleanly through the hybrid router
+    if (status === 'idle' || status === 'error') {
+      switchToTrack(currentIndexRef.current, true);
+      return;
+    }
+
     setErrorMessage(null);
-    if (playerReadyRef.current && playerRef.current) {
+    autoPlayWantedRef.current = true;
+
+    if (activeEngineRef.current === 'html5') {
+      const audio = audioRef.current;
+      if (!audio || !audio.getAttribute('data-loaded-src')) {
+        switchToTrack(currentIndexRef.current, true);
+        return;
+      }
+      setStatus('loading');
+      void audio.play().catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setStatus('paused');
+      });
+    } else if (playerReadyRef.current && playerRef.current) {
       setStatus('loading');
       playerRef.current.playVideo();
-    } else {
-      pendingPlayRef.current = true;
-      setStatus('loading');
+    } else if (current.youtubeId) {
+      launchYouTubeFallback(current.youtubeId, true);
     }
   };
 
   const handlePrev = () => {
-    if (currentTime > 4 && playerReadyRef.current && playerRef.current) {
-      playerRef.current.seekTo(0, true);
-      setCurrentTime(0);
-      return;
+    if (currentTime > 4) {
+      if (activeEngineRef.current === 'html5' && audioRef.current) {
+        audioRef.current.currentTime = 0;
+        setCurrentTime(0);
+        return;
+      }
+      if (activeEngineRef.current === 'youtube' && playerReadyRef.current && playerRef.current) {
+        playerRef.current.seekTo(0, true);
+        setCurrentTime(0);
+        return;
+      }
     }
     switchToTrack(currentIndex - 1, status === 'playing' || status === 'loading');
   };
@@ -487,7 +758,9 @@ export const CyberpunkAudioDeck: React.FC = () => {
 
   const handleSeekCommit = (val: number) => {
     isSeekingRef.current = false;
-    if (playerReadyRef.current && playerRef.current) {
+    if (activeEngineRef.current === 'html5' && audioRef.current) {
+      audioRef.current.currentTime = val;
+    } else if (activeEngineRef.current === 'youtube' && playerReadyRef.current && playerRef.current) {
       playerRef.current.seekTo(val, true);
     }
   };
@@ -502,6 +775,10 @@ export const CyberpunkAudioDeck: React.FC = () => {
       setIsMuted(true);
       playerRef.current?.mute();
     }
+    if (audioRef.current) {
+      audioRef.current.volume = Math.max(0, Math.min(1, nextVol / 100));
+      audioRef.current.muted = nextVol === 0;
+    }
     if (playerReadyRef.current && playerRef.current) {
       playerRef.current.setVolume(nextVol);
     }
@@ -510,6 +787,13 @@ export const CyberpunkAudioDeck: React.FC = () => {
   const handleToggleMute = () => {
     const nextMuted = !isMuted;
     setIsMuted(nextMuted);
+    if (audioRef.current) {
+      audioRef.current.muted = nextMuted;
+      if (!nextMuted && volume === 0) {
+        setVolume(50);
+        audioRef.current.volume = 0.5;
+      }
+    }
     if (playerReadyRef.current && playerRef.current) {
       if (nextMuted) {
         playerRef.current.mute();
@@ -530,63 +814,149 @@ export const CyberpunkAudioDeck: React.FC = () => {
   const handleAddTrack = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    const youtubeId = extractYouTubeId(urlInput);
-    if (!youtubeId) {
-      setFormError('Link YouTube chưa hợp lệ. Hãy dán dạng youtu.be/... hoặc youtube.com/watch?v=...');
+    const raw = urlInput.trim();
+    if (!raw) {
+      setFormError('Hãy dán link MP3/âm thanh trực tiếp hoặc link YouTube.');
       return;
     }
 
-    if (playlist.some((item) => item.youtubeId === youtubeId)) {
-      setFormError('Bản nhạc này đã có trong danh sách phát.');
-      return;
-    }
-
-    setIsAddingTrack(true);
-    let resolvedTitle = titleInput.trim();
-    let resolvedSubtitle = 'YouTube · Soundtrack tự thêm';
-
-    if (!resolvedTitle) {
-      try {
-        const res = await fetch(
-          `https://www.youtube.com/oembed?url=${encodeURIComponent(
-            `https://www.youtube.com/watch?v=${youtubeId}`
-          )}&format=json`
-        );
-        if (res.ok) {
-          const data = (await res.json()) as { title?: string; author_name?: string };
-          if (data.title) resolvedTitle = data.title;
-          if (data.author_name) resolvedSubtitle = `YouTube · ${data.author_name}`;
-        }
-      } catch {
-        // Fallback if oEmbed is blocked
+    const youtubeId = extractYouTubeId(raw);
+    if (youtubeId) {
+      if (playlist.some((item) => item.youtubeId === youtubeId)) {
+        setFormError('Bản nhạc YouTube này đã có trong danh sách phát.');
+        return;
       }
+
+      setIsAddingTrack(true);
+      let resolvedTitle = titleInput.trim();
+      let resolvedSubtitle = 'YouTube · Soundtrack tự thêm';
+
+      if (!resolvedTitle) {
+        try {
+          const res = await fetch(
+            `https://www.youtube.com/oembed?url=${encodeURIComponent(
+              `https://www.youtube.com/watch?v=${youtubeId}`
+            )}&format=json`
+          );
+          if (res.ok) {
+            const data = (await res.json()) as { title?: string; author_name?: string };
+            if (data.title) resolvedTitle = data.title;
+            if (data.author_name) resolvedSubtitle = `YouTube · ${data.author_name}`;
+          }
+        } catch {
+          // Fallback if oEmbed is blocked
+        }
+      }
+
+      if (!resolvedTitle) {
+        resolvedTitle = `Soundtrack #${String(playlist.length + 1).padStart(2, '0')} (${youtubeId})`;
+      }
+
+      const newItem: SoundtrackItem = {
+        id: `yt-${youtubeId}-${Date.now()}`,
+        kind: 'youtube',
+        youtubeId,
+        title: resolvedTitle,
+        subtitle: resolvedSubtitle,
+        sourceUrl: `https://youtu.be/${youtubeId}`,
+        isDefault: false,
+      };
+
+      const nextList = [...playlist, newItem];
+      const nextIdx = playlist.length;
+      setPlaylist(nextList);
+      playlistRef.current = nextList;
+      setUrlInput('');
+      setTitleInput('');
+      setIsAddingTrack(false);
+      switchToTrack(nextIdx, true);
+      return;
     }
 
-    if (!resolvedTitle) {
-      resolvedTitle = `Soundtrack #${String(playlist.length + 1).padStart(2, '0')} (${youtubeId})`;
+    // Otherwise treat as direct audio URL (MP3/OGG/WAV/M4A or /audio/... path)
+    const audioUrl = normalizeAudioUrl(raw);
+    if (!audioUrl) {
+      setFormError(
+        'Link chưa hợp lệ. Hãy dán URL âm thanh (https://...mp3, /audio/...) hoặc link YouTube.'
+      );
+      return;
     }
 
-    const newItem: SoundtrackItem = {
-      id: `custom-${youtubeId}-${Date.now()}`,
-      youtubeId,
+    if (playlist.some((item) => item.audioUrl === audioUrl)) {
+      setFormError('Đường dẫn âm thanh này đã có trong danh sách phát.');
+      return;
+    }
+
+    const resolvedTitle =
+      titleInput.trim() || deriveTitleFromAudioPath(audioUrl, playlist.length + 1);
+
+    const newAudioItem: SoundtrackItem = {
+      id: `audio-${Date.now()}`,
+      kind: 'audio',
+      audioUrl,
       title: resolvedTitle,
-      subtitle: resolvedSubtitle,
-      sourceUrl: `https://youtu.be/${youtubeId}`,
+      subtitle: audioUrl.startsWith('/') ? `MP3 Cục bộ · ${audioUrl}` : 'Audio URL · HTML5',
+      sourceUrl: audioUrl,
       isDefault: false,
     };
 
+    const nextList = [...playlist, newAudioItem];
     const nextIdx = playlist.length;
-    setPlaylist((prev) => [...prev, newItem]);
-    playlistRef.current = [...playlist, newItem];
+    setPlaylist(nextList);
+    playlistRef.current = nextList;
     setUrlInput('');
     setTitleInput('');
-    setIsAddingTrack(false);
     switchToTrack(nextIdx, true);
+  };
+
+  const handleLocalFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setFormError(null);
+
+    const addedItems: SoundtrackItem[] = [];
+    const baseLen = playlist.length;
+
+    Array.from(files).forEach((file, offset) => {
+      const objectUrl = URL.createObjectURL(file);
+      localObjectUrlsRef.current.add(objectUrl);
+
+      const cleanTitle =
+        (files.length === 1 && titleInput.trim()) ||
+        file.name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_]+/g, ' ').trim() ||
+        `File nhạc #${baseLen + offset + 1}`;
+
+      addedItems.push({
+        id: `local-${Date.now()}-${offset}`,
+        kind: 'local',
+        audioUrl: objectUrl,
+        title: cleanTitle,
+        subtitle: 'File từ máy · Phiên hiện tại',
+        isDefault: false,
+      });
+    });
+
+    const firstNewIdx = playlist.length;
+    const nextList = [...playlist, ...addedItems];
+    setPlaylist(nextList);
+    playlistRef.current = nextList;
+    setTitleInput('');
+    e.target.value = '';
+    switchToTrack(firstNewIdx, true);
   };
 
   const handleRemoveTrack = (id: string, index: number) => {
     const target = playlist[index];
     if (!target || target.isDefault) return;
+
+    if (target.kind === 'local' && target.audioUrl) {
+      try {
+        URL.revokeObjectURL(target.audioUrl);
+        localObjectUrlsRef.current.delete(target.audioUrl);
+      } catch {
+        // Ignore revoke error
+      }
+    }
 
     const nextList = playlist.filter((item) => item.id !== id);
     setPlaylist(nextList);
@@ -612,9 +982,64 @@ export const CyberpunkAudioDeck: React.FC = () => {
       ? 'Lặp 1 bài'
       : 'Tắt lặp';
 
+  const getTrackSourceMeta = (track: SoundtrackItem): string => {
+    if (track.kind === 'hybrid') {
+      const usingFallback = mp3FailedIdsRef.current.has(track.id);
+      return usingFallback
+        ? `${track.subtitle} · Dự phòng YouTube`
+        : `${track.subtitle} · MP3 ưu tiên (${track.audioUrl})`;
+    }
+    if (track.kind === 'audio') {
+      return `${track.subtitle}`;
+    }
+    if (track.kind === 'local') {
+      return track.subtitle;
+    }
+    return `${track.subtitle} · ID: ${track.youtubeId}`;
+  };
+
   return (
     <div ref={deckContainerRef} className="relative flex-1 min-w-0 max-w-[660px]">
-      {/* Persistent off-screen YouTube IFrame host (not display:none so audio never throttles) */}
+      {/* Primary Native HTML5 Audio Engine (works across iOS/Safari/Android/Incognito with zero embed blocks) */}
+      <audio
+        ref={audioRef}
+        preload="none"
+        playsInline
+        onLoadedMetadata={(e) => {
+          if (activeEngineRef.current !== 'html5') return;
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        }}
+        onDurationChange={(e) => {
+          if (activeEngineRef.current !== 'html5') return;
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        }}
+        onTimeUpdate={(e) => {
+          if (activeEngineRef.current !== 'html5' || isSeekingRef.current) return;
+          setCurrentTime(e.currentTarget.currentTime);
+        }}
+        onPlaying={() => {
+          if (activeEngineRef.current !== 'html5') return;
+          setStatus('playing');
+          setErrorMessage(null);
+        }}
+        onPause={(e) => {
+          if (activeEngineRef.current !== 'html5') return;
+          if (!e.currentTarget.ended) setStatus('paused');
+        }}
+        onWaiting={() => {
+          if (activeEngineRef.current !== 'html5') return;
+          setStatus('loading');
+        }}
+        onEnded={() => {
+          if (activeEngineRef.current !== 'html5') return;
+          handleTrackEnded();
+        }}
+        onError={handleHtml5Error}
+      />
+
+      {/* Fallback off-screen youtube-nocookie.com IFrame host (lazily mounted only when needed) */}
       <div
         aria-hidden="true"
         className="fixed -left-[9999px] top-0 w-[200px] h-[200px] opacity-0 pointer-events-none overflow-hidden"
@@ -622,7 +1047,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
         <div ref={ytMountRef} />
       </div>
 
-      {/* Cyberpunk Audio Deck Shell */}
+      {/* Cyberpunk Audio Deck Shell (UI Preserved Identically) */}
       <div className="cyber-clip-deck border tinted-glass-sub px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
         <div className="flex items-center gap-2.5 sm:gap-3">
           {/* Cyberpunk Transport Cluster: Prev / Play / Next */}
@@ -706,7 +1131,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
                 type="button"
                 onClick={() => setIsDrawerOpen((prev) => !prev)}
                 className="flex items-center gap-1.5 min-w-0 text-left group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C084FC]"
-                title="Mở danh sách phát & thêm link YouTube"
+                title="Mở danh sách phát & thêm nhạc"
               >
                 <span className="font-mono text-[11px] font-semibold text-[#22D3EE] tabular-nums shrink-0">
                   {String(currentIndex + 1).padStart(2, '0')}/{String(playlist.length).padStart(2, '0')}
@@ -797,8 +1222,8 @@ export const CyberpunkAudioDeck: React.FC = () => {
               type="button"
               onClick={() => setIsDrawerOpen((prev) => !prev)}
               aria-expanded={isDrawerOpen}
-              aria-label="Mở danh sách phát và thêm link YouTube"
-              title="Danh sách phát & thêm link YouTube"
+              aria-label="Mở danh sách phát và thêm nhạc"
+              title="Danh sách phát & thêm nhạc"
               className={`cyber-clip-btn h-8 px-2.5 flex items-center gap-1.5 border font-display text-[11px] font-semibold tracking-wide transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE] ${
                 isDrawerOpen
                   ? 'border-[#22D3EE] bg-[#112233] text-[#22D3EE]'
@@ -829,20 +1254,21 @@ export const CyberpunkAudioDeck: React.FC = () => {
         )}
       </div>
 
-      {/* Playlist & Paste-YouTube-Link Popover Drawer */}
+      {/* 100% Solid Opaque Playlist & Hybrid Add-Track Popover Drawer */}
       {isDrawerOpen && (
         <div
           role="dialog"
-          aria-label="Danh sách nhạc nền và thêm link YouTube"
+          aria-label="Danh sách nhạc nền và thêm bài mới"
           className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 border border-[#353B48] bg-[#14161B] opacity-100 shadow-2xl p-4 space-y-4"
         >
           <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-[#242D42]">
             <div>
               <p className="font-display text-sm font-semibold text-slate-50">
-                Danh sách Soundtrack Nền (YouTube Audio Deck)
+                Danh sách Soundtrack Nền (Hybrid Audio Deck)
               </p>
               <p className="font-mono text-[11px] text-slate-400 mt-0.5">
-                {loopLabel} · Âm lượng {isMuted ? '0%' : `${volume}%`} · Phát liên tục khi chuyển hồ sơ
+                {loopLabel} · Âm lượng {isMuted ? '0%' : `${volume}%`} ·{' '}
+                {activeEngine === 'html5' ? 'HTML5 Audio' : 'YouTube dự phòng'}
               </p>
             </div>
             <button
@@ -881,7 +1307,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
             />
           </div>
 
-          {/* Track List */}
+          {/* Track List (100% Solid Opaque Rows) */}
           <ul className="divide-y divide-[#252A36] border border-[#2D3342] bg-[#1A1D24] max-h-56 overflow-y-auto">
             {playlist.map((track, idx) => {
               const isCurrent = idx === currentIndex;
@@ -913,22 +1339,24 @@ export const CyberpunkAudioDeck: React.FC = () => {
                         {track.title}
                       </p>
                       <p className="font-mono text-[11px] text-slate-400 truncate">
-                        {track.subtitle} · ID: {track.youtubeId}
+                        {getTrackSourceMeta(track)}
                       </p>
                     </div>
                   </button>
 
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <a
-                      href={track.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`Mở ${track.title} trên YouTube`}
-                      title="Mở gốc trên YouTube"
-                      className="p-1.5 text-slate-400 hover:text-[#22D3EE] transition-colors"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    </a>
+                    {track.sourceUrl && (
+                      <a
+                        href={track.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Mở nguồn gốc ${track.title}`}
+                        title="Mở nguồn gốc"
+                        className="p-1.5 text-slate-400 hover:text-[#22D3EE] transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
+                    )}
                     {!track.isDefault && (
                       <button
                         type="button"
@@ -946,11 +1374,31 @@ export const CyberpunkAudioDeck: React.FC = () => {
             })}
           </ul>
 
-          {/* Add Custom YouTube Link Form */}
+          {/* Add Custom Audio URL / YouTube Link / Local Device File */}
           <form onSubmit={handleAddTrack} className="space-y-2.5 pt-1">
-            <p className="font-mono text-[11px] text-[#C084FC] font-medium">
-              Thêm bài số 3 hoặc dán link YouTube mới vào hàng phát
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-mono text-[11px] text-[#C084FC] font-medium">
+                Thêm link MP3/âm thanh, link YouTube hoặc chọn file từ máy
+              </p>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="audio/*"
+                multiple
+                onChange={handleLocalFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="cyber-clip-btn inline-flex items-center gap-1.5 px-2.5 py-1 border border-[#2D3854] bg-[#1A1D24] hover:border-[#22D3EE] hover:text-[#22D3EE] text-[11px] font-display font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Upload className="w-3 h-3" aria-hidden="true" />
+                <span>Chọn file từ máy</span>
+              </button>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
               <input
                 type="text"
@@ -959,8 +1407,8 @@ export const CyberpunkAudioDeck: React.FC = () => {
                   setUrlInput(e.target.value);
                   if (formError) setFormError(null);
                 }}
-                placeholder="Dán link YouTube (https://youtu.be/...)"
-                aria-label="Đường dẫn YouTube mới"
+                placeholder="Link MP3 (https://...mp3, /audio/...) hoặc YouTube"
+                aria-label="Đường dẫn âm thanh hoặc YouTube mới"
                 className="sm:col-span-6 px-3 py-2 bg-[#07090F] border border-[#2D3854] focus:border-[#22D3EE] focus:outline-none font-mono text-xs text-slate-100 placeholder:text-slate-500"
               />
               <input
@@ -984,6 +1432,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
                 <span>Thêm</span>
               </button>
             </div>
+
             {formError && (
               <p className="font-sans text-xs text-[#FB7185]">{formError}</p>
             )}
