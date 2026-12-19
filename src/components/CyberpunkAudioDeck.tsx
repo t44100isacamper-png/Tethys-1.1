@@ -8,6 +8,7 @@ import {
   VolumeX,
   Repeat,
   Repeat1,
+  Shuffle,
   ListMusic,
   Plus,
   Trash2,
@@ -56,7 +57,7 @@ export interface CyberpunkAudioDeckProps {
   onSyncNotice?: (message: string) => void;
 }
 
-type LoopMode = 'all' | 'one' | 'off';
+type LoopMode = 'all' | 'one' | 'shuffle' | 'off';
 type PlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
 interface YTPlayerInstance {
@@ -423,7 +424,10 @@ function loadSavedPrefs(): { volume: number; loopMode: LoopMode } {
         ? Math.round(parsed.volume)
         : 65;
     const loopMode: LoopMode =
-      parsed.loopMode === 'all' || parsed.loopMode === 'one' || parsed.loopMode === 'off'
+      parsed.loopMode === 'all' ||
+      parsed.loopMode === 'one' ||
+      parsed.loopMode === 'shuffle' ||
+      parsed.loopMode === 'off'
         ? parsed.loopMode
         : 'all';
     return { volume, loopMode };
@@ -666,6 +670,48 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
 
   // Forward ref for track advance callback so all 3 engines share identical loop logic
   const playTrackAtIndexRef = useRef<(idx: number, autoPlay: boolean) => void>(() => {});
+  const shufflePlayedIdsRef = useRef<Set<string>>(new Set());
+
+  const pickRandomTrackIndex = useCallback((): number => {
+    const list = playlistRef.current;
+    if (list.length <= 1) return 0;
+
+    const currentIdx = currentIndexRef.current;
+    const currentId = list[currentIdx]?.id;
+    const played = shufflePlayedIdsRef.current;
+
+    if (currentId) {
+      played.add(currentId);
+    }
+
+    // Keep only IDs that still exist in the live playlist
+    const validIds = new Set(list.map((item) => item.id));
+    played.forEach((id) => {
+      if (!validIds.has(id)) played.delete(id);
+    });
+
+    // Pick from unplayed tracks excluding the current track
+    let candidates: number[] = [];
+    for (let i = 0; i < list.length; i += 1) {
+      if (i !== currentIdx && !played.has(list[i].id)) {
+        candidates.push(i);
+      }
+    }
+
+    // Once a full shuffle round completes, reset the bag and exclude only the current track
+    if (candidates.length === 0) {
+      played.clear();
+      if (currentId) played.add(currentId);
+      for (let i = 0; i < list.length; i += 1) {
+        if (i !== currentIdx) candidates.push(i);
+      }
+    }
+
+    const chosenIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+    const chosenId = list[chosenIdx]?.id;
+    if (chosenId) played.add(chosenId);
+    return chosenIdx;
+  }, []);
 
   const handleTrackEnded = useCallback(() => {
     const mode = loopModeRef.current;
@@ -696,6 +742,11 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
       return;
     }
 
+    if (mode === 'shuffle') {
+      playTrackAtIndexRef.current(pickRandomTrackIndex(), true);
+      return;
+    }
+
     if (mode === 'all') {
       playTrackAtIndexRef.current((idx + 1) % list.length, true);
       return;
@@ -706,7 +757,7 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
     } else {
       setStatus('paused');
     }
-  }, []);
+  }, [pickRandomTrackIndex]);
 
   const resizeSpotifyIframe = (type: SpotifyEntityType) => {
     const iframe = spotifyHostRef.current?.querySelector('iframe');
@@ -1190,11 +1241,21 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
         return;
       }
     }
-    switchToTrack(currentIndex - 1, status === 'playing' || status === 'loading');
+    const shouldAutoPlay = status === 'playing' || status === 'loading';
+    if (loopModeRef.current === 'shuffle') {
+      switchToTrack(pickRandomTrackIndex(), shouldAutoPlay);
+      return;
+    }
+    switchToTrack(currentIndex - 1, shouldAutoPlay);
   };
 
   const handleNext = () => {
-    switchToTrack(currentIndex + 1, status === 'playing' || status === 'loading');
+    const shouldAutoPlay = status === 'playing' || status === 'loading';
+    if (loopModeRef.current === 'shuffle') {
+      switchToTrack(pickRandomTrackIndex(), shouldAutoPlay);
+      return;
+    }
+    switchToTrack(currentIndex + 1, shouldAutoPlay);
   };
 
   const handleSeekInput = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1266,7 +1327,22 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
   };
 
   const handleCycleLoop = () => {
-    setLoopMode((prev) => (prev === 'all' ? 'one' : prev === 'one' ? 'off' : 'all'));
+    setLoopMode((prev) => {
+      const next: LoopMode =
+        prev === 'all'
+          ? 'one'
+          : prev === 'one'
+          ? 'shuffle'
+          : prev === 'shuffle'
+          ? 'off'
+          : 'all';
+      if (next === 'shuffle') {
+        shufflePlayedIdsRef.current.clear();
+        const currentId = playlistRef.current[currentIndexRef.current]?.id;
+        if (currentId) shufflePlayedIdsRef.current.add(currentId);
+      }
+      return next;
+    });
   };
 
   const handleGoogleConnect = async () => {
@@ -1666,6 +1742,8 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
       ? 'Lặp danh sách'
       : loopMode === 'one'
       ? 'Lặp 1 bài'
+      : loopMode === 'shuffle'
+      ? 'Phát ngẫu nhiên'
       : 'Tắt lặp';
 
   const engineStatusLabel =
@@ -1876,15 +1954,19 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
             <button
               type="button"
               onClick={handleCycleLoop}
-              aria-label={`Chế độ lặp: ${loopLabel}`}
-              title={`Chế độ lặp: ${loopLabel}`}
+              aria-label={`Chế độ phát: ${loopLabel}`}
+              title={`Chế độ phát: ${loopLabel}`}
               className={`cyber-clip-btn w-8 h-8 flex items-center justify-center border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C084FC] ${
-                loopMode !== 'off'
+                loopMode === 'shuffle'
+                  ? 'border-[#22D3EE] bg-[#112233] text-[#22D3EE]'
+                  : loopMode !== 'off'
                   ? 'border-[#7E22CE] bg-[#1A1330] text-[#C084FC]'
                   : 'border-[#2D3854] bg-[#131A2C] text-slate-400 hover:text-slate-100'
               }`}
             >
-              {loopMode === 'one' ? (
+              {loopMode === 'shuffle' ? (
+                <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : loopMode === 'one' ? (
                 <Repeat1 className="w-3.5 h-3.5" aria-hidden="true" />
               ) : (
                 <Repeat className="w-3.5 h-3.5" aria-hidden="true" />
