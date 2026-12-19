@@ -9,6 +9,7 @@ import { FacilityInspector } from './components/FacilityInspector';
 import { KansenClassifiedSection } from './components/KansenClassifiedSection';
 import { PublicProfilePanel } from './components/PublicProfilePanel';
 import { BlackShoresInspector } from './components/BlackShoresInspector';
+import { CyberpunkAudioDeck } from './components/CyberpunkAudioDeck';
 import {
   buildMarkdownText,
   DossierId,
@@ -96,64 +97,80 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#07090F] text-slate-200">
-      {/* Strict 3-Zone Top Bar Contract */}
+      {/* Expanded Top Heading Bar with Integrated Cyberpunk Audio Deck */}
       <header className="sticky top-0 z-30 bg-[#07090F]/95 backdrop-blur-md border-b border-[#242D42]">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-element Brand Wordmark */}
-          <a
-            href="#top"
-            className="font-display text-base sm:text-lg font-semibold tracking-wide text-slate-50 hover:text-[#C084FC] transition-colors whitespace-nowrap shrink-0 truncate max-w-[260px] sm:max-w-none"
-          >
-            Amethyst Adaptive Intelligence System
-          </a>
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 lg:gap-6">
+          {/* Left Zone: Brand Wordmark + Mobile Primary CTA */}
+          <div className="flex items-center justify-between gap-4 shrink-0">
+            <a
+              href="#top"
+              className="font-display text-sm sm:text-base font-semibold tracking-wide text-slate-50 hover:text-[#C084FC] transition-colors whitespace-nowrap shrink-0 truncate max-w-[240px] sm:max-w-none"
+            >
+              Amethyst Adaptive Intelligence System
+            </a>
 
-          {/* Zone 2: 4 Concise Single-Line Navigation Links */}
-          <nav
-            aria-label="Điều hướng hồ sơ"
-            className="hidden lg:flex items-center gap-7 font-sans text-sm font-medium text-slate-400"
-          >
-            <a
-              href="#tong-quan"
-              className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              Tổng quan
-            </a>
-            <a
-              href="#ban-do"
-              className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              {dossierId === 'blackshores'
-                ? 'Sơ đồ 2 Tầng & Bóng Tối'
-                : dossierId === 'public'
-                ? 'Niên giám công khai'
-                : dossierId === 'wuhan'
-                ? 'Cơ sở & Dự án'
-                : 'Bản đồ thế trận'}
-            </a>
-            <a
-              href="#danh-gia"
-              className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              Đánh giá chi tiết
-            </a>
-            <a
-              href="#khuyen-cao"
-              className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              Khuyến cáo
-            </a>
-          </nav>
-
-          {/* Zone 3: 1 Primary Action */}
-          <div className="flex items-center shrink-0">
             <button
               type="button"
               onClick={handleDownloadDocx}
               disabled={exportingDocx}
-              className="inline-flex items-center gap-2 px-4 py-2 font-sans text-xs font-medium text-[#FAF5FF] bg-[#9333EA] hover:bg-[#7E22CE] disabled:opacity-60 transition-colors rounded-xs whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C084FC]"
+              className="cyber-clip-btn lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 font-display text-xs font-semibold text-[#FAF5FF] bg-[#9333EA] hover:bg-[#7E22CE] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C084FC]"
             >
               <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{exportingDocx ? 'Đang xuất...' : 'Tải file Word (.docx)'}</span>
+              <span>{exportingDocx ? 'Đang xuất...' : 'Word (.docx)'}</span>
+            </button>
+          </div>
+
+          {/* Center Zone: Interactive Cyberpunk Background Soundtrack Player */}
+          <div className="w-full lg:flex-1 lg:flex lg:justify-center min-w-0">
+            <CyberpunkAudioDeck />
+          </div>
+
+          {/* Right Zone: Concise Navigation Links + Primary Action */}
+          <div className="hidden lg:flex items-center gap-5 shrink-0">
+            <nav
+              aria-label="Điều hướng hồ sơ"
+              className="hidden min-[1360px]:flex items-center gap-5 font-sans text-xs font-medium text-slate-400"
+            >
+              <a
+                href="#tong-quan"
+                className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              >
+                Tổng quan
+              </a>
+              <a
+                href="#ban-do"
+                className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              >
+                {dossierId === 'blackshores'
+                  ? 'Sơ đồ 2 Tầng'
+                  : dossierId === 'public'
+                  ? 'Niên giám'
+                  : dossierId === 'wuhan'
+                  ? 'Cơ sở'
+                  : 'Bản đồ'}
+              </a>
+              <a
+                href="#danh-gia"
+                className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              >
+                Đánh giá
+              </a>
+              <a
+                href="#khuyen-cao"
+                className="hover:text-slate-50 hover:underline decoration-[#A855F7] underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              >
+                Khuyến cáo
+              </a>
+            </nav>
+
+            <button
+              type="button"
+              onClick={handleDownloadDocx}
+              disabled={exportingDocx}
+              className="cyber-clip-btn inline-flex items-center gap-2 px-4 py-2 font-display text-xs font-semibold text-[#FAF5FF] bg-[#9333EA] hover:bg-[#7E22CE] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C084FC]"
+            >
+              <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{exportingDocx ? 'Đang xuất...' : 'Tải Word (.docx)'}</span>
             </button>
           </div>
         </div>
