@@ -70,7 +70,7 @@ export interface StrategicPosture {
 }
 
 export const BRIEFING_META = {
-  codename: 'Amethyst Adaptive Intelligence System',
+  codename: 'Amethyst General Intelligence System',
   authority: 'Viện Cơ mật Hoàng gia Nam Kinh · Bộ Tổng tham mưu Đế chế Trung Hoa',
   documentRef: 'MẬT-AMETHYST/2022-12B',
   periodCovered: 'Hậu Nội chiến Hoa Kỳ (T1–T12/2022)',
@@ -91,7 +91,7 @@ export const THEATER_ACTORS: TheaterActor[] = [
     threatLevel: 'Trung tâm',
     riskIndex: 79,
     summary:
-      'Đặt trung tâm quyền lực tại Nam Kinh (hành lang hạ lưu Trường Giang – Hoa Đông). Đế chế đã đạt trình độ kỹ thuật siêu chính xác, tự động hóa công suất cao, làm chủ quang khắc EUV và sản xuất thử nghiệm chip 1.4nm–1nm bằng tia X cùng hệ thống trí tuệ tổng quát Amethyst Adaptive Intelligence System. Nghịch lý hiện nay là khi Hoa Kỳ tự tan rã, Triều đình mất đi nhân tố đối trọng chung từng giữ hai nhà nước cộng sản tự chủ Nhật Bản và Triều Tiên ở lại quỹ đạo hợp tác thực dụng.',
+      'Đặt trung tâm quyền lực tại Nam Kinh (hành lang hạ lưu Trường Giang – Hoa Đông). Đế chế đã đạt trình độ kỹ thuật siêu chính xác, tự động hóa công suất cao, làm chủ quang khắc EUV và sản xuất thử nghiệm chip 1.4nm–1nm bằng tia X cùng hệ thống trí tuệ tổng quát Amethyst General Intelligence System. Nghịch lý hiện nay là khi Hoa Kỳ tự tan rã, Triều đình mất đi nhân tố đối trọng chung từng giữ hai nhà nước cộng sản tự chủ Nhật Bản và Triều Tiên ở lại quỹ đạo hợp tác thực dụng.',
     keySignals: [
       'Cửa ngõ hàng hải Hoa Đông ngay sát vùng lõi Nam Kinh – Giang Nam đứng trước nguy cơ mất tính trung lập thân thiện.',
       'Thương mại biên giới phía Bắc chịu sức ép cạnh tranh hành lang từ Tân Liên Xô.',
@@ -231,7 +231,7 @@ export const ASSESSMENT_SECTIONS: AssessmentSection[] = [
     title: 'Động lực Rã băng của Nhật Bản và Triều Tiên với QTCS',
     subtitle: 'Quyết sách Tự chủ của Các Đối tác Ngang hàng',
     leadParagraph:
-      'Phân tích của Amethyst Adaptive Intelligence System khẳng định: Tokyo và Bình Nhưỡng đang rã băng với QTCS không phải vì suy yếu nội lực, mà vì tính toán tối ưu hóa vị thế tự chủ. Bằng cách mở lại cánh cửa với Tân Liên Xô và Liên bang Đông Dương, hai nước vừa khai thác được nguồn tài nguyên – thị trường khổng lồ của QTCS, vừa gửi thông điệp tới Nam Kinh rằng họ có quyền lựa chọn đối tác chiến lược thay thế.',
+      'Phân tích của Amethyst General Intelligence System khẳng định: Tokyo và Bình Nhưỡng đang rã băng với QTCS không phải vì suy yếu nội lực, mà vì tính toán tối ưu hóa vị thế tự chủ. Bằng cách mở lại cánh cửa với Tân Liên Xô và Liên bang Đông Dương, hai nước vừa khai thác được nguồn tài nguyên – thị trường khổng lồ của QTCS, vừa gửi thông điệp tới Nam Kinh rằng họ có quyền lựa chọn đối tác chiến lược thay thế.',
     points: [
       {
         heading: 'Lực hút Ý thức hệ & Tính chính danh Nội bộ',
@@ -371,7 +371,7 @@ export const RECOMMENDATIONS: RecommendationItem[] = [
       'Biến sự gắn kết giữa siêu tổ hợp tự động hóa – bán dẫn EUV hạ lưu Trường Giang (quanh Nam Kinh) với ngành đóng tàu và thương mại hàng hải Nhật Bản thành neo giữ chiến lược, đồng thời khoét sâu mối lo ngại tự nhiên của Tokyo trước Tân Liên Xô.',
     execution: [
       'Đề xuất Hiệp ước Công nghiệp Đông Á 10 năm: Đế chế cung ứng vi mạch EUV công nghiệp, đất hiếm tinh chế và mở rộng thị trường Giang Nam cho Tokyo, đổi lại Nhật Bản cam kết không tham gia bất kỳ khối cấm vận hay liên minh quân sự nào của QTCS.',
-      'Chia sẻ có chọn lọc dữ liệu trinh sát vệ tinh của Amethyst Adaptive Intelligence System về các hoạt động tăng cường tàu ngầm hạt nhân và lực lượng đổ bộ của Tân Liên Xô quanh Quần đảo Kuril và Biển Okhotsk.',
+      'Chia sẻ có chọn lọc dữ liệu trinh sát vệ tinh của Amethyst General Intelligence System về các hoạt động tăng cường tàu ngầm hạt nhân và lực lượng đổ bộ của Tân Liên Xô quanh Quần đảo Kuril và Biển Okhotsk.',
       'Thúc đẩy các dự án khai thác chung tài nguyên đáy biển Hoa Đông trên cơ sở chia sẻ lợi ích bình đẳng để loại bỏ cớ xung đột lãnh hải với Tokyo.',
     ],
     riskTradeoff:

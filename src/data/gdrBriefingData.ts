@@ -18,7 +18,7 @@ export interface GdrTheaterActor extends Omit<TheaterActor, 'id'> {
 }
 
 export const GDR_BRIEFING_META = {
-  codename: 'Amethyst Adaptive Intelligence System',
+  codename: 'Amethyst General Intelligence System',
   authority: 'Viện Cơ mật Hoàng gia Nam Kinh · Bộ Tổng tham mưu Đế chế Trung Hoa',
   documentRef: 'MẬT-AMETHYST/2022-12C',
   periodCovered: 'Hậu Nội chiến Hoa Kỳ (T1–T12/2022)',
@@ -149,7 +149,7 @@ export const GDR_ASSESSMENT_SECTIONS: AssessmentSection[] = [
         heading: 'Giá trị biểu tượng sống còn cho Triều đình Nam Kinh',
         detail:
           'Trong bối cảnh Nhật Bản và Triều Tiên đang dao động vì mâu thuẫn ý thức hệ với chế độ quân chủ Nam Kinh, mối quan hệ bền chặt với CHDC Đức — quốc gia cộng sản có trình độ phát triển cao nhất thế giới — là bằng chứng thuyết phục nhất cho thấy Triều đình hoàn toàn có thể hợp tác bình đẳng, tôn trọng lẫn nhau với các nước xã hội chủ nghĩa.',
-        evidence: 'Amethyst Adaptive Intelligence System ghi nhận truyền thông Nhật Bản thường xuyên dẫn mô hình hợp tác Berlin – Nam Kinh làm chuẩn mực tham chiếu.',
+        evidence: 'Amethyst General Intelligence System ghi nhận truyền thông Nhật Bản thường xuyên dẫn mô hình hợp tác Berlin – Nam Kinh làm chuẩn mực tham chiếu.',
       },
     ],
   },
@@ -266,7 +266,7 @@ export const GDR_RECOMMENDATIONS: RecommendationItem[] = [
     objective:
       'Phối hợp ngầm giữa Nam Kinh và Berlin nhằm theo dõi và kiềm chế khả năng Tân Liên Xô chuyển quân từ châu Âu sang Viễn Đông.',
     execution: [
-      'Chia sẻ định kỳ dữ liệu trinh sát vệ tinh của Amethyst Adaptive Intelligence System về các sư đoàn cơ giới và kho tên lửa Tân Liên Xô dọc dãy Ural và vùng Viễn Đông để chứng minh sự minh bạch chiến lược.',
+      'Chia sẻ định kỳ dữ liệu trinh sát vệ tinh của Amethyst General Intelligence System về các sư đoàn cơ giới và kho tên lửa Tân Liên Xô dọc dãy Ural và vùng Viễn Đông để chứng minh sự minh bạch chiến lược.',
       'Ký biên bản ghi nhớ tôn trọng tuyệt đối chủ quyền và thể chế xã hội chủ nghĩa của CHDC Đức, bác bỏ mọi tin đồn từ QTCS rằng Nam Kinh có ý đồ can thiệp chính trị tại châu Âu.',
       'Thống nhất cơ chế cảnh báo sớm nếu Tân Liên Xô gia tăng áp lực quân sự hoặc đóng băng đường ống năng lượng với Berlin.',
     ],

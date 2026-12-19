@@ -126,7 +126,7 @@ export const FacilityInspector: React.FC<FacilityInspectorProps> = ({
 
         <div className="mt-6 border border-[#242D42] bg-[#131929] p-4">
           <p className="font-mono text-xs font-semibold text-[#C084FC]">
-            Kết luận Triển khai của Amethyst Adaptive Intelligence System
+            Kết luận Triển khai của Amethyst General Intelligence System
           </p>
           <p className="font-sans text-sm leading-relaxed text-slate-200 mt-1.5">
             {selectedProgram.imperialLeverage}

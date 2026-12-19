@@ -7,7 +7,7 @@ import {
 import { MapActor } from '../components/StrategicMap';
 
 export const BLACK_SHORES_META = {
-  codename: 'Amethyst Adaptive Intelligence System',
+  codename: 'Amethyst General Intelligence System',
   authority: 'Bộ An ninh Đế Quốc · Hội đồng Tối mật Đặc khu Hắc Hải Ngạn (Minh Đình)',
   documentRef: 'TỐI MẬT-BSH/[REDACTED]',
   periodCovered: 'Ngày lập: [██/██/████ · REDACTED] · Lưu trữ 1698 – Hiện đại',
@@ -183,7 +183,7 @@ export const BLACK_SHORES_TIMELINE: BlackShoresTimelineEntry[] = [
   },
   {
     era: '[██/██/████ · REDACTED]',
-    title: 'Rà soát Toàn diện Hệ thống bởi Amethyst Adaptive Intelligence System',
+    title: 'Rà soát Toàn diện Hệ thống bởi Amethyst General Intelligence System',
     detail:
       'Đánh giá định kỳ độ kín của Giao thức Bóng Tối, hiệu suất lò địa nhiệt mạch thủy nhiệt và rà soát 2 sự cố áp sát vành đai Tây Caroline (ngày tháng tác chiến bị che mật tuyệt đối).',
     status: 'Đã che mật Ngày tháng',

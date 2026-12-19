@@ -90,7 +90,7 @@ export function getDossierBundle(dossierId: DossierId): DossierBundle {
       balance: BLACK_SHORES_BALANCE_METRICS,
       recommendations: BLACK_SHORES_RECOMMENDATIONS,
       postures: BLACK_SHORES_POSTURES,
-      fileBase: 'Amethyst_AIS_Ho_So_05_Hac_Hai_Ngan_REDACTED',
+      fileBase: 'Amethyst_GIS_Ho_So_05_Hac_Hai_Ngan_REDACTED',
     };
   }
   if (dossierId === 'public') {
@@ -101,7 +101,7 @@ export function getDossierBundle(dossierId: DossierId): DossierBundle {
       balance: PUBLIC_BALANCE_METRICS,
       recommendations: PUBLIC_RECOMMENDATIONS,
       postures: PUBLIC_STRATEGIC_POSTURES,
-      fileBase: 'Amethyst_AIS_Ho_So_04_Thong_Tin_Cong_Khai_Trung_Hoa_De_Quoc',
+      fileBase: 'Amethyst_GIS_Ho_So_04_Thong_Tin_Cong_Khai_Trung_Hoa_De_Quoc',
     };
   }
   if (dossierId === 'wuhan') {
@@ -112,7 +112,7 @@ export function getDossierBundle(dossierId: DossierId): DossierBundle {
       balance: WUHAN_BALANCE_METRICS,
       recommendations: WUHAN_RECOMMENDATIONS,
       postures: WUHAN_STRATEGIC_POSTURES,
-      fileBase: 'Amethyst_AIS_Bao_Cao_Vien_Robot_Vu_Han_09_03_2023',
+      fileBase: 'Amethyst_GIS_Bao_Cao_Vien_Robot_Vu_Han_09_03_2023',
     };
   }
   if (dossierId === 'gdr') {
@@ -123,7 +123,7 @@ export function getDossierBundle(dossierId: DossierId): DossierBundle {
       balance: GDR_BALANCE_METRICS,
       recommendations: GDR_RECOMMENDATIONS,
       postures: GDR_STRATEGIC_POSTURES,
-      fileBase: 'Amethyst_AIS_Bao_Cao_Trung_Hoa_CHDC_Duc',
+      fileBase: 'Amethyst_GIS_Bao_Cao_Trung_Hoa_CHDC_Duc',
     };
   }
   return {
@@ -133,7 +133,7 @@ export function getDossierBundle(dossierId: DossierId): DossierBundle {
     balance: BALANCE_METRICS,
     recommendations: RECOMMENDATIONS,
     postures: STRATEGIC_POSTURES,
-    fileBase: 'Amethyst_AIS_Bao_Cao_Dia_Chinh_Tri_Nam_Kinh',
+    fileBase: 'Amethyst_GIS_Bao_Cao_Dia_Chinh_Tri_Nam_Kinh',
   };
 }
 
@@ -998,10 +998,10 @@ export async function exportToDocx(
                   new TextRun({
                     text:
                       dossierId === 'blackshores'
-                        ? `AMETHYST AIS  ·  ${bundle.meta.documentRef}  ·  HẮC HẢI NGẠN (黑海岸)`
+                        ? `AMETHYST GIS  ·  ${bundle.meta.documentRef}  ·  HẮC HẢI NGẠN (黑海岸)`
                         : dossierId === 'public'
-                        ? `AMETHYST AIS  ·  ${bundle.meta.documentRef}  ·  MINH ĐÌNH · CHINESE EMPIRE`
-                        : `AMETHYST ADAPTIVE INTELLIGENCE SYSTEM  ·  ${bundle.meta.documentRef}  ·  TRIỀU ĐÌNH NAM KINH`,
+                        ? `AMETHYST GIS  ·  ${bundle.meta.documentRef}  ·  MINH ĐÌNH · CHINESE EMPIRE`
+                        : `AMETHYST GENERAL INTELLIGENCE SYSTEM  ·  ${bundle.meta.documentRef}  ·  TRIỀU ĐÌNH NAM KINH`,
                     font: FONT_SANS,
                     size: 16,
                     color: COLORS.muted,
@@ -1048,7 +1048,7 @@ export function buildMarkdownText(
   const lines: string[] = [
     `# ${bundle.meta.title}`,
     '',
-    `> **Hệ thống:** Amethyst Adaptive Intelligence System (*-An Imperial General Intelligence System-*)`,
+    `> **Hệ thống:** Amethyst General Intelligence System (*-An Imperial General Intelligence System-*)`,
     `> **Hồ sơ:** \`${bundle.meta.documentRef}\` · **Cơ quan:** ${bundle.meta.authority} · **Bối cảnh:** ${bundle.meta.periodCovered}`,
     `> **Phân loại:** ${bundle.meta.classification}`,
     '',
