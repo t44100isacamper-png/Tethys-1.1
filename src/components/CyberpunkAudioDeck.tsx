@@ -18,14 +18,17 @@ import {
   Upload,
 } from 'lucide-react';
 
-export type SoundtrackKind = 'hybrid' | 'audio' | 'local' | 'youtube';
-type ActiveEngine = 'html5' | 'youtube';
+export type SoundtrackKind = 'hybrid' | 'audio' | 'local' | 'youtube' | 'spotify';
+export type SpotifyEntityType = 'track' | 'album' | 'playlist';
+type ActiveEngine = 'html5' | 'youtube' | 'spotify';
 
 export interface SoundtrackItem {
   id: string;
   kind: SoundtrackKind;
   audioUrl?: string;
   youtubeId?: string;
+  spotifyUri?: string;
+  spotifyType?: SpotifyEntityType;
   title: string;
   subtitle: string;
   sourceUrl?: string;
@@ -75,10 +78,46 @@ interface YTNamespace {
   };
 }
 
+interface SpotifyPlaybackUpdateData {
+  isPaused: boolean;
+  isBuffering: boolean;
+  playingURI: string;
+  duration: number; // milliseconds
+  position: number; // milliseconds
+}
+
+interface SpotifyEmbedController {
+  loadUri: (uri: string, preferVideo?: boolean, startAt?: number) => void;
+  play: () => void;
+  pause: () => void;
+  resume: () => void;
+  togglePlay: () => void;
+  seek: (seconds: number) => void;
+  destroy: () => void;
+  addListener: (
+    event: 'ready' | 'playback_update' | 'playback_started',
+    cb: (event: { data: SpotifyPlaybackUpdateData }) => void
+  ) => void;
+}
+
+interface SpotifyIFrameAPI {
+  createController: (
+    element: HTMLElement,
+    options: {
+      uri: string;
+      width?: string | number;
+      height?: string | number;
+    },
+    callback: (controller: SpotifyEmbedController) => void
+  ) => void;
+}
+
 declare global {
   interface Window {
     YT?: YTNamespace;
     onYouTubeIframeAPIReady?: () => void;
+    onSpotifyIframeApiReady?: (api: SpotifyIFrameAPI) => void;
+    __amethystSpotifyApi?: SpotifyIFrameAPI;
   }
 }
 
@@ -120,6 +159,70 @@ const EQ_BAR_CONFIG = [
   { duration: '0.66s', delay: '0.11s', idleHeight: 0.32 },
   { duration: '0.58s', delay: '0.20s', idleHeight: 0.42 },
 ];
+
+interface ParsedSpotifyLink {
+  type: SpotifyEntityType;
+  id: string;
+  uri: string;
+  webUrl: string;
+}
+
+function parseSpotifyInput(raw: string): ParsedSpotifyLink | null {
+  const input = raw.trim();
+  if (!input) return null;
+
+  // Handle spotify:track:<id>, spotify:album:<id>, spotify:playlist:<id>
+  const uriMatch = input.match(/^spotify:(track|album|playlist):([a-zA-Z0-9]{10,40})$/i);
+  if (uriMatch) {
+    const type = uriMatch[1].toLowerCase() as SpotifyEntityType;
+    const id = uriMatch[2];
+    return {
+      type,
+      id,
+      uri: `spotify:${type}:${id}`,
+      webUrl: `https://open.spotify.com/${type}/${id}`,
+    };
+  }
+
+  try {
+    const normalized = /^https?:\/\//i.test(input) ? input : `https://${input}`;
+    const url = new URL(normalized);
+    const host = url.hostname.replace(/^www\./i, '').toLowerCase();
+
+    if (host !== 'open.spotify.com' && host !== 'play.spotify.com') {
+      return null;
+    }
+
+    // Filter out optional /intl-xx/ or /embed/ prefixes
+    const segments = url.pathname
+      .split('/')
+      .filter(Boolean)
+      .filter((seg) => !/^intl-[a-z-]+$/i.test(seg) && seg.toLowerCase() !== 'embed');
+
+    if (segments.length >= 2) {
+      const candidateType = segments[0].toLowerCase();
+      const candidateId = segments[1];
+      if (
+        (candidateType === 'track' ||
+          candidateType === 'album' ||
+          candidateType === 'playlist') &&
+        /^[a-zA-Z0-9]{10,40}$/.test(candidateId)
+      ) {
+        const type = candidateType as SpotifyEntityType;
+        return {
+          type,
+          id: candidateId,
+          uri: `spotify:${type}:${candidateId}`,
+          webUrl: `https://open.spotify.com/${type}/${candidateId}`,
+        };
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
 
 function extractYouTubeId(raw: string): string | null {
   const input = raw.trim();
@@ -196,6 +299,12 @@ function deriveTitleFromAudioPath(rawPath: string, fallbackIndex: number): strin
   return `Audio Track #${String(fallbackIndex).padStart(2, '0')}`;
 }
 
+function formatSpotifyTypeLabel(type?: SpotifyEntityType): string {
+  if (type === 'album') return 'Album';
+  if (type === 'playlist') return 'Playlist';
+  return 'Track';
+}
+
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
   const total = Math.floor(seconds);
@@ -215,6 +324,28 @@ function loadSavedTracks(): SoundtrackItem[] {
     for (const item of custom) {
       if (!item || !item.id || !item.title) continue;
       if (item.kind === 'local') continue; // Blob URLs do not survive reloads
+
+      if (
+        item.kind === 'spotify' &&
+        typeof item.spotifyUri === 'string' &&
+        item.spotifyUri.startsWith('spotify:')
+      ) {
+        const sType: SpotifyEntityType =
+          item.spotifyType === 'album' || item.spotifyType === 'playlist'
+            ? item.spotifyType
+            : 'track';
+        validCustom.push({
+          id: item.id,
+          kind: 'spotify',
+          spotifyUri: item.spotifyUri,
+          spotifyType: sType,
+          title: item.title,
+          subtitle: item.subtitle || `Spotify · ${formatSpotifyTypeLabel(sType)}`,
+          sourceUrl: item.sourceUrl,
+          isDefault: false,
+        });
+        continue;
+      }
 
       if (
         item.kind === 'audio' &&
@@ -298,17 +429,33 @@ export const CyberpunkAudioDeck: React.FC = () => {
   const deckContainerRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // YouTube engine refs
   const ytMountRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const playerReadyRef = useRef<boolean>(false);
   const ytInitializingRef = useRef<boolean>(false);
   const pendingYtTargetRef = useRef<{ videoId: string; autoPlay: boolean } | null>(null);
+
+  // Spotify engine refs
+  const spotifyHostRef = useRef<HTMLDivElement | null>(null);
+  const spotifyControllerRef = useRef<SpotifyEmbedController | null>(null);
+  const spotifyReadyRef = useRef<boolean>(false);
+  const spotifyInitializingRef = useRef<boolean>(false);
+  const pendingSpotifyTargetRef = useRef<{
+    uri: string;
+    type: SpotifyEntityType;
+    autoPlay: boolean;
+  } | null>(null);
+  const spotifyWasPlayingRef = useRef<boolean>(false);
+  const spotifyEndHandledRef = useRef<boolean>(false);
+
   const isSeekingRef = useRef<boolean>(false);
   const autoPlayWantedRef = useRef<boolean>(false);
   const mp3FailedIdsRef = useRef<Set<string>>(new Set());
   const localObjectUrlsRef = useRef<Set<string>>(new Set());
 
-  // Synced refs for callbacks (prevents stale closures)
+  // Synced refs for callbacks (prevents stale closures across 3 engines)
   const playlistRef = useRef<SoundtrackItem[]>(playlist);
   const currentIndexRef = useRef<number>(currentIndex);
   const loopModeRef = useRef<LoopMode>(loopMode);
@@ -325,7 +472,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
 
   const activeTrack = playlist[currentIndex] ?? playlist[0];
 
-  // Persist custom URL tracks (exclude default & session-only local Blob files)
+  // Persist custom URL tracks (MP3 URL, Spotify, YouTube; exclude default & session-only local files)
   useEffect(() => {
     try {
       const persistable = playlist.filter((t) => !t.isDefault && t.kind !== 'local');
@@ -352,7 +499,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
     audio.muted = isMuted;
   }, [volume, isMuted]);
 
-  // Cleanup YouTube player and local Blob URLs on unmount
+  // Cleanup YouTube player, Spotify controller, and local Blob URLs on unmount
   useEffect(() => {
     return () => {
       if (playerRef.current) {
@@ -363,6 +510,15 @@ export const CyberpunkAudioDeck: React.FC = () => {
         }
         playerRef.current = null;
         playerReadyRef.current = false;
+      }
+      if (spotifyControllerRef.current) {
+        try {
+          spotifyControllerRef.current.destroy();
+        } catch {
+          // Ignore destroy failure
+        }
+        spotifyControllerRef.current = null;
+        spotifyReadyRef.current = false;
       }
       localObjectUrlsRef.current.forEach((blobUrl) => {
         try {
@@ -414,7 +570,18 @@ export const CyberpunkAudioDeck: React.FC = () => {
     }
   }, []);
 
-  // Forward ref for track advance callback so both engines share identical loop logic
+  const stopSpotifyEngine = useCallback(() => {
+    spotifyWasPlayingRef.current = false;
+    if (spotifyReadyRef.current && spotifyControllerRef.current) {
+      try {
+        spotifyControllerRef.current.pause();
+      } catch {
+        // Ignore pause error
+      }
+    }
+  }, []);
+
+  // Forward ref for track advance callback so all 3 engines share identical loop logic
   const playTrackAtIndexRef = useRef<(idx: number, autoPlay: boolean) => void>(() => {});
 
   const handleTrackEnded = useCallback(() => {
@@ -427,9 +594,21 @@ export const CyberpunkAudioDeck: React.FC = () => {
       if (activeEngineRef.current === 'html5' && audioRef.current) {
         audioRef.current.currentTime = 0;
         void audioRef.current.play().catch(() => setStatus('paused'));
-      } else if (activeEngineRef.current === 'youtube' && playerRef.current && playerReadyRef.current) {
+      } else if (
+        activeEngineRef.current === 'youtube' &&
+        playerRef.current &&
+        playerReadyRef.current
+      ) {
         playerRef.current.seekTo(0, true);
         playerRef.current.playVideo();
+      } else if (
+        activeEngineRef.current === 'spotify' &&
+        spotifyControllerRef.current &&
+        spotifyReadyRef.current
+      ) {
+        spotifyEndHandledRef.current = false;
+        spotifyControllerRef.current.seek(0);
+        spotifyControllerRef.current.play();
       }
       return;
     }
@@ -446,9 +625,150 @@ export const CyberpunkAudioDeck: React.FC = () => {
     }
   }, []);
 
+  const resizeSpotifyIframe = (type: SpotifyEntityType) => {
+    const iframe = spotifyHostRef.current?.querySelector('iframe');
+    if (iframe) {
+      iframe.style.height = type === 'track' ? '152px' : '352px';
+      iframe.style.width = '100%';
+    }
+  };
+
+  const launchSpotifyEngine = useCallback(
+    (uri: string, type: SpotifyEntityType, autoPlay: boolean) => {
+      stopHtml5Engine();
+      stopYouTubeEngine();
+      activeEngineRef.current = 'spotify';
+      setActiveEngine('spotify');
+      setErrorMessage(null);
+      spotifyWasPlayingRef.current = false;
+      spotifyEndHandledRef.current = false;
+
+      if (spotifyReadyRef.current && spotifyControllerRef.current) {
+        resizeSpotifyIframe(type);
+        spotifyControllerRef.current.loadUri(uri);
+        if (autoPlay) {
+          setStatus('loading');
+          spotifyControllerRef.current.play();
+        } else {
+          setStatus('paused');
+        }
+        return;
+      }
+
+      pendingSpotifyTargetRef.current = { uri, type, autoPlay };
+      if (autoPlay) setStatus('loading');
+
+      const initControllerWithApi = (api: SpotifyIFrameAPI) => {
+        if (spotifyControllerRef.current || !spotifyHostRef.current) return;
+        spotifyInitializingRef.current = false;
+        const target = pendingSpotifyTargetRef.current ?? { uri, type, autoPlay };
+
+        // Create an isolated child node so Spotify replacing it never collides with React DOM reconciliation
+        spotifyHostRef.current.innerHTML = '';
+        const mountNode = document.createElement('div');
+        spotifyHostRef.current.appendChild(mountNode);
+
+        api.createController(
+          mountNode,
+          {
+            uri: target.uri,
+            width: '100%',
+            height: target.type === 'track' ? 152 : 352,
+          },
+          (controller) => {
+            spotifyControllerRef.current = controller;
+
+            controller.addListener('ready', () => {
+              spotifyReadyRef.current = true;
+              const latest = pendingSpotifyTargetRef.current;
+              pendingSpotifyTargetRef.current = null;
+              if (activeEngineRef.current !== 'spotify') return;
+
+              if (latest) {
+                resizeSpotifyIframe(latest.type);
+                if (latest.uri !== target.uri) {
+                  controller.loadUri(latest.uri);
+                }
+                if (latest.autoPlay) {
+                  controller.play();
+                } else {
+                  setStatus('paused');
+                }
+              }
+            });
+
+            controller.addListener('playback_update', (e) => {
+              if (activeEngineRef.current !== 'spotify') return;
+              const data = e?.data;
+              if (!data) return;
+
+              const posSec = Number.isFinite(data.position) ? data.position / 1000 : 0;
+              const durSec = Number.isFinite(data.duration) ? data.duration / 1000 : 0;
+
+              if (!isSeekingRef.current) {
+                setCurrentTime(posSec);
+              }
+              if (durSec > 0) {
+                setDuration(durSec);
+              }
+
+              if (!data.isPaused) {
+                setStatus(data.isBuffering ? 'loading' : 'playing');
+                setErrorMessage(null);
+                spotifyWasPlayingRef.current = true;
+                spotifyEndHandledRef.current = false;
+              } else if (data.isBuffering) {
+                setStatus('loading');
+              } else {
+                const currentItem = playlistRef.current[currentIndexRef.current];
+                const isSingleTrack = currentItem?.spotifyType === 'track';
+                const reachedEnd =
+                  isSingleTrack &&
+                  spotifyWasPlayingRef.current &&
+                  !spotifyEndHandledRef.current &&
+                  data.duration > 0 &&
+                  data.position >= data.duration - 900;
+
+                if (reachedEnd) {
+                  spotifyEndHandledRef.current = true;
+                  spotifyWasPlayingRef.current = false;
+                  handleTrackEnded();
+                } else {
+                  setStatus('paused');
+                }
+              }
+            });
+          }
+        );
+      };
+
+      if (window.__amethystSpotifyApi) {
+        initControllerWithApi(window.__amethystSpotifyApi);
+      } else if (!spotifyInitializingRef.current) {
+        spotifyInitializingRef.current = true;
+        const prevReady = window.onSpotifyIframeApiReady;
+        window.onSpotifyIframeApiReady = (IFrameAPI: SpotifyIFrameAPI) => {
+          window.__amethystSpotifyApi = IFrameAPI;
+          if (prevReady) prevReady(IFrameAPI);
+          initControllerWithApi(IFrameAPI);
+        };
+
+        if (!document.getElementById('spotify-iframe-api-script')) {
+          const script = document.createElement('script');
+          script.id = 'spotify-iframe-api-script';
+          script.src = 'https://open.spotify.com/embed/iframe-api/v1';
+          script.async = true;
+          document.head.appendChild(script);
+        }
+      }
+    },
+    [handleTrackEnded, stopHtml5Engine, stopYouTubeEngine]
+  );
+
   const launchYouTubeFallback = useCallback(
     (videoId: string, autoPlay: boolean) => {
       stopHtml5Engine();
+      stopSpotifyEngine();
       activeEngineRef.current = 'youtube';
       setActiveEngine('youtube');
       setErrorMessage(null);
@@ -544,8 +864,8 @@ export const CyberpunkAudioDeck: React.FC = () => {
               if (code === 101 || code === 150) {
                 setErrorMessage(
                   current?.kind === 'hybrid'
-                    ? 'YouTube chặn nhúng trên thiết bị này. Hãy thêm file MP3 vào public/audio/ hoặc chọn file từ máy.'
-                    : 'Chủ kênh YouTube tắt quyền nhúng video này. Hãy dùng link MP3 hoặc chuyển bài.'
+                    ? 'YouTube chặn nhúng trên thiết bị này. Hãy thêm MP3 vào public/audio/ hoặc dán link Spotify.'
+                    : 'Chủ kênh YouTube tắt quyền nhúng video này. Hãy dùng MP3, Spotify hoặc chuyển bài.'
                 );
               } else {
                 setErrorMessage(`Không thể phát luồng YouTube (mã ${code}). Hãy thử chuyển bài.`);
@@ -574,7 +894,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
         }
       }
     },
-    [handleTrackEnded, stopHtml5Engine]
+    [handleTrackEnded, stopHtml5Engine, stopSpotifyEngine]
   );
 
   const launchHtml5Audio = useCallback(
@@ -583,6 +903,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
       if (!audio || !track.audioUrl) return;
 
       stopYouTubeEngine();
+      stopSpotifyEngine();
       activeEngineRef.current = 'html5';
       setActiveEngine('html5');
       setErrorMessage(null);
@@ -602,7 +923,6 @@ export const CyberpunkAudioDeck: React.FC = () => {
         setStatus('loading');
         void audio.play().catch((err: unknown) => {
           if (err instanceof DOMException && err.name === 'AbortError') return;
-          // Autoplay restriction or decode failure — onError handles missing files
           if (activeEngineRef.current === 'html5' && audio.error == null) {
             setStatus('paused');
           }
@@ -611,7 +931,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
         setStatus('paused');
       }
     },
-    [stopYouTubeEngine]
+    [stopSpotifyEngine, stopYouTubeEngine]
   );
 
   const switchToTrack = useCallback(
@@ -628,6 +948,11 @@ export const CyberpunkAudioDeck: React.FC = () => {
       setErrorMessage(null);
       autoPlayWantedRef.current = autoPlay;
 
+      if (targetTrack.kind === 'spotify' && targetTrack.spotifyUri) {
+        launchSpotifyEngine(targetTrack.spotifyUri, targetTrack.spotifyType ?? 'track', autoPlay);
+        return;
+      }
+
       const shouldTryHtml5 =
         Boolean(targetTrack.audioUrl) &&
         (targetTrack.kind === 'audio' ||
@@ -643,7 +968,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
         setErrorMessage('Không tìm thấy nguồn phát hợp lệ cho bài này.');
       }
     },
-    [launchHtml5Audio, launchYouTubeFallback]
+    [launchHtml5Audio, launchSpotifyEngine, launchYouTubeFallback]
   );
 
   playTrackAtIndexRef.current = switchToTrack;
@@ -692,6 +1017,8 @@ export const CyberpunkAudioDeck: React.FC = () => {
       autoPlayWantedRef.current = false;
       if (activeEngineRef.current === 'html5') {
         audioRef.current?.pause();
+      } else if (activeEngineRef.current === 'spotify') {
+        spotifyControllerRef.current?.pause();
       } else {
         playerRef.current?.pauseVideo();
       }
@@ -702,7 +1029,6 @@ export const CyberpunkAudioDeck: React.FC = () => {
     const current = playlistRef.current[currentIndexRef.current];
     if (!current) return;
 
-    // First play or retry from idle/error loads the track cleanly through the hybrid router
     if (status === 'idle' || status === 'error') {
       switchToTrack(currentIndexRef.current, true);
       return;
@@ -710,6 +1036,16 @@ export const CyberpunkAudioDeck: React.FC = () => {
 
     setErrorMessage(null);
     autoPlayWantedRef.current = true;
+
+    if (activeEngineRef.current === 'spotify') {
+      if (spotifyReadyRef.current && spotifyControllerRef.current) {
+        setStatus('loading');
+        spotifyControllerRef.current.togglePlay();
+      } else if (current.spotifyUri) {
+        launchSpotifyEngine(current.spotifyUri, current.spotifyType ?? 'track', true);
+      }
+      return;
+    }
 
     if (activeEngineRef.current === 'html5') {
       const audio = audioRef.current;
@@ -737,6 +1073,11 @@ export const CyberpunkAudioDeck: React.FC = () => {
         setCurrentTime(0);
         return;
       }
+      if (activeEngineRef.current === 'spotify' && spotifyReadyRef.current && spotifyControllerRef.current) {
+        spotifyControllerRef.current.seek(0);
+        setCurrentTime(0);
+        return;
+      }
       if (activeEngineRef.current === 'youtube' && playerReadyRef.current && playerRef.current) {
         playerRef.current.seekTo(0, true);
         setCurrentTime(0);
@@ -760,7 +1101,18 @@ export const CyberpunkAudioDeck: React.FC = () => {
     isSeekingRef.current = false;
     if (activeEngineRef.current === 'html5' && audioRef.current) {
       audioRef.current.currentTime = val;
-    } else if (activeEngineRef.current === 'youtube' && playerReadyRef.current && playerRef.current) {
+    } else if (
+      activeEngineRef.current === 'spotify' &&
+      spotifyReadyRef.current &&
+      spotifyControllerRef.current
+    ) {
+      // Spotify EmbedController.seek() expects SECONDS
+      spotifyControllerRef.current.seek(val);
+    } else if (
+      activeEngineRef.current === 'youtube' &&
+      playerReadyRef.current &&
+      playerRef.current
+    ) {
       playerRef.current.seekTo(val, true);
     }
   };
@@ -816,10 +1168,64 @@ export const CyberpunkAudioDeck: React.FC = () => {
     setFormError(null);
     const raw = urlInput.trim();
     if (!raw) {
-      setFormError('Hãy dán link MP3/âm thanh trực tiếp hoặc link YouTube.');
+      setFormError('Hãy dán link Spotify, link MP3/âm thanh trực tiếp hoặc link YouTube.');
       return;
     }
 
+    // 1. Detect Spotify track / album / playlist link or URI
+    const spotifyParsed = parseSpotifyInput(raw);
+    if (spotifyParsed) {
+      if (playlist.some((item) => item.spotifyUri === spotifyParsed.uri)) {
+        setFormError('Liên kết Spotify này đã có trong danh sách phát.');
+        return;
+      }
+
+      setIsAddingTrack(true);
+      let resolvedTitle = titleInput.trim();
+      const typeLabel = formatSpotifyTypeLabel(spotifyParsed.type);
+      const resolvedSubtitle = `Spotify · ${typeLabel}`;
+
+      if (!resolvedTitle) {
+        try {
+          const res = await fetch(
+            `https://open.spotify.com/oembed?url=${encodeURIComponent(spotifyParsed.webUrl)}`
+          );
+          if (res.ok) {
+            const data = (await res.json()) as { title?: string };
+            if (data.title) resolvedTitle = data.title;
+          }
+        } catch {
+          // Fallback if oEmbed fails
+        }
+      }
+
+      if (!resolvedTitle) {
+        resolvedTitle = `Spotify ${typeLabel} #${String(playlist.length + 1).padStart(2, '0')}`;
+      }
+
+      const newSpotifyItem: SoundtrackItem = {
+        id: `sp-${spotifyParsed.type}-${spotifyParsed.id}-${Date.now()}`,
+        kind: 'spotify',
+        spotifyUri: spotifyParsed.uri,
+        spotifyType: spotifyParsed.type,
+        title: resolvedTitle,
+        subtitle: resolvedSubtitle,
+        sourceUrl: spotifyParsed.webUrl,
+        isDefault: false,
+      };
+
+      const nextList = [...playlist, newSpotifyItem];
+      const nextIdx = playlist.length;
+      setPlaylist(nextList);
+      playlistRef.current = nextList;
+      setUrlInput('');
+      setTitleInput('');
+      setIsAddingTrack(false);
+      switchToTrack(nextIdx, true);
+      return;
+    }
+
+    // 2. Detect YouTube link or 11-char video ID
     const youtubeId = extractYouTubeId(raw);
     if (youtubeId) {
       if (playlist.some((item) => item.youtubeId === youtubeId)) {
@@ -873,11 +1279,11 @@ export const CyberpunkAudioDeck: React.FC = () => {
       return;
     }
 
-    // Otherwise treat as direct audio URL (MP3/OGG/WAV/M4A or /audio/... path)
+    // 3. Direct Audio URL (.mp3, .ogg, .wav, /audio/...)
     const audioUrl = normalizeAudioUrl(raw);
     if (!audioUrl) {
       setFormError(
-        'Link chưa hợp lệ. Hãy dán URL âm thanh (https://...mp3, /audio/...) hoặc link YouTube.'
+        'Link chưa hợp lệ. Hãy dán link Spotify (track/album/playlist), URL MP3 (/audio/...) hoặc YouTube.'
       );
       return;
     }
@@ -972,8 +1378,9 @@ export const CyberpunkAudioDeck: React.FC = () => {
 
   const isPlaying = status === 'playing';
   const isLoading = status === 'loading';
+  const isSpotifyActive = activeEngine === 'spotify';
   const progressPercent = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
-  const effectiveVolumeScale = isMuted ? 0.15 : Math.max(0.25, volume / 100);
+  const effectiveVolumeScale = isMuted && !isSpotifyActive ? 0.15 : Math.max(0.25, volume / 100);
 
   const loopLabel =
     loopMode === 'all'
@@ -982,6 +1389,13 @@ export const CyberpunkAudioDeck: React.FC = () => {
       ? 'Lặp 1 bài'
       : 'Tắt lặp';
 
+  const engineStatusLabel =
+    activeEngine === 'spotify'
+      ? 'Spotify IFrame API'
+      : activeEngine === 'youtube'
+      ? 'YouTube dự phòng'
+      : 'HTML5 Audio';
+
   const getTrackSourceMeta = (track: SoundtrackItem): string => {
     if (track.kind === 'hybrid') {
       const usingFallback = mp3FailedIdsRef.current.has(track.id);
@@ -989,10 +1403,10 @@ export const CyberpunkAudioDeck: React.FC = () => {
         ? `${track.subtitle} · Dự phòng YouTube`
         : `${track.subtitle} · MP3 ưu tiên (${track.audioUrl})`;
     }
-    if (track.kind === 'audio') {
-      return `${track.subtitle}`;
+    if (track.kind === 'spotify') {
+      return `${track.subtitle} · Embed IFrame`;
     }
-    if (track.kind === 'local') {
+    if (track.kind === 'audio' || track.kind === 'local') {
       return track.subtitle;
     }
     return `${track.subtitle} · ID: ${track.youtubeId}`;
@@ -1000,7 +1414,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
 
   return (
     <div ref={deckContainerRef} className="relative flex-1 min-w-0 max-w-[660px]">
-      {/* Primary Native HTML5 Audio Engine (works across iOS/Safari/Android/Incognito with zero embed blocks) */}
+      {/* Primary Native HTML5 Audio Engine */}
       <audio
         ref={audioRef}
         preload="none"
@@ -1039,7 +1453,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
         onError={handleHtml5Error}
       />
 
-      {/* Fallback off-screen youtube-nocookie.com IFrame host (lazily mounted only when needed) */}
+      {/* Fallback off-screen youtube-nocookie.com IFrame host */}
       <div
         aria-hidden="true"
         className="fixed -left-[9999px] top-0 w-[200px] h-[200px] opacity-0 pointer-events-none overflow-hidden"
@@ -1131,7 +1545,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
                 type="button"
                 onClick={() => setIsDrawerOpen((prev) => !prev)}
                 className="flex items-center gap-1.5 min-w-0 text-left group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C084FC]"
-                title="Mở danh sách phát & thêm nhạc"
+                title="Mở danh sách phát & thêm nhạc (MP3, Spotify, YouTube)"
               >
                 <span className="font-mono text-[11px] font-semibold text-[#22D3EE] tabular-nums shrink-0">
                   {String(currentIndex + 1).padStart(2, '0')}/{String(playlist.length).padStart(2, '0')}
@@ -1192,13 +1606,22 @@ export const CyberpunkAudioDeck: React.FC = () => {
             </button>
 
             {/* Volume Toggle + Compact Slider */}
-            <div className="hidden md:flex items-center gap-1.5 px-2 h-8 border border-[#242D42] bg-[#07090F]">
+            <div
+              title={
+                isSpotifyActive
+                  ? 'Nguồn Spotify: chỉnh âm lượng trực tiếp trên thiết bị hoặc khung Spotify trong OST'
+                  : 'Âm lượng nhạc nền'
+              }
+              className={`hidden md:flex items-center gap-1.5 px-2 h-8 border border-[#242D42] bg-[#07090F] ${
+                isSpotifyActive ? 'opacity-50' : ''
+              }`}
+            >
               <button
                 type="button"
                 onClick={handleToggleMute}
+                disabled={isSpotifyActive}
                 aria-label={isMuted ? 'Bật tiếng' : 'Tắt tiếng'}
-                title={isMuted ? 'Bật tiếng' : 'Tắt tiếng'}
-                className="text-slate-300 hover:text-[#22D3EE] transition-colors cursor-pointer"
+                className="text-slate-300 hover:text-[#22D3EE] disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
                 {isMuted || volume === 0 ? (
                   <VolumeX className="w-3.5 h-3.5 text-[#FB7185]" aria-hidden="true" />
@@ -1211,10 +1634,11 @@ export const CyberpunkAudioDeck: React.FC = () => {
                 min={0}
                 max={100}
                 step={1}
+                disabled={isSpotifyActive}
                 value={isMuted ? 0 : volume}
                 onChange={handleVolumeChange}
                 aria-label="Âm lượng nhạc nền"
-                className="cyber-range w-14"
+                className="cyber-range w-14 disabled:cursor-not-allowed"
               />
             </div>
 
@@ -1254,34 +1678,64 @@ export const CyberpunkAudioDeck: React.FC = () => {
         )}
       </div>
 
-      {/* 100% Solid Opaque Playlist & Hybrid Add-Track Popover Drawer */}
-      {isDrawerOpen && (
-        <div
-          role="dialog"
-          aria-label="Danh sách nhạc nền và thêm bài mới"
-          className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 border border-[#353B48] bg-[#14161B] opacity-100 shadow-2xl p-4 space-y-4"
-        >
-          <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-[#242D42]">
-            <div>
-              <p className="font-display text-sm font-semibold text-slate-50">
-                Danh sách Soundtrack Nền (Hybrid Audio Deck)
-              </p>
-              <p className="font-mono text-[11px] text-slate-400 mt-0.5">
-                {loopLabel} · Âm lượng {isMuted ? '0%' : `${volume}%`} ·{' '}
-                {activeEngine === 'html5' ? 'HTML5 Audio' : 'YouTube dự phòng'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsDrawerOpen(false)}
-              aria-label="Đóng danh sách nhạc"
-              className="p-1.5 text-slate-400 hover:text-slate-100 border border-transparent hover:border-[#2E3A59] cursor-pointer"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
+      {/*
+        100% Solid Opaque Playlist & Hybrid Add-Track Popover Drawer.
+        Kept persistently mounted (parked off-screen when closed) so Spotify Embed IFrame
+        continues playing uninterrupted when the user closes the drawer or switches dossiers.
+      */}
+      <div
+        role="dialog"
+        aria-label="Danh sách nhạc nền và thêm bài mới"
+        aria-hidden={!isDrawerOpen}
+        className={
+          isDrawerOpen
+            ? 'absolute left-0 right-0 top-[calc(100%+8px)] z-50 border border-[#353B48] bg-[#14161B] opacity-100 shadow-2xl p-4 space-y-4 max-h-[82vh] overflow-y-auto'
+            : 'fixed -left-[9999px] top-0 w-[440px] opacity-0 pointer-events-none'
+        }
+      >
+        <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-[#242D42]">
+          <div>
+            <p className="font-display text-sm font-semibold text-slate-50">
+              Danh sách Soundtrack Nền (Hybrid Audio Deck)
+            </p>
+            <p className="font-mono text-[11px] text-slate-400 mt-0.5">
+              {loopLabel} · {engineStatusLabel}
+              {!isSpotifyActive ? ` · Âm lượng ${isMuted ? '0%' : `${volume}%`}` : ''}
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setIsDrawerOpen(false)}
+            aria-label="Đóng danh sách nhạc"
+            className="p-1.5 text-slate-400 hover:text-slate-100 border border-transparent hover:border-[#2E3A59] cursor-pointer"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
 
-          {/* Mobile Volume Row inside Drawer */}
+        {/* Persistent Compact Spotify Embed Host (visible inside drawer when playing Spotify) */}
+        <div
+          className={
+            isSpotifyActive
+              ? 'space-y-1.5 border border-[#2D3342] bg-[#1A1D24] p-2.5'
+              : 'h-0 overflow-hidden opacity-0 pointer-events-none'
+          }
+        >
+          {isSpotifyActive && (
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-mono text-[#22D3EE]">
+                Khung Spotify Embed ({formatSpotifyTypeLabel(activeTrack?.spotifyType)})
+              </span>
+              <span className="font-sans text-slate-400">
+                Đăng nhập Spotify trên trình duyệt để phát trọn bài
+              </span>
+            </div>
+          )}
+          <div ref={spotifyHostRef} className="w-full" />
+        </div>
+
+        {/* Mobile Volume Row inside Drawer */}
+        {!isSpotifyActive && (
           <div className="flex md:hidden items-center justify-between gap-3 px-2.5 py-2 border border-[#242D42] bg-[#07090F]">
             <button
               type="button"
@@ -1306,139 +1760,139 @@ export const CyberpunkAudioDeck: React.FC = () => {
               className="cyber-range w-28"
             />
           </div>
+        )}
 
-          {/* Track List (100% Solid Opaque Rows) */}
-          <ul className="divide-y divide-[#252A36] border border-[#2D3342] bg-[#1A1D24] max-h-56 overflow-y-auto">
-            {playlist.map((track, idx) => {
-              const isCurrent = idx === currentIndex;
-              return (
-                <li
-                  key={track.id}
-                  className={`flex items-center justify-between gap-3 px-3 py-2.5 transition-colors ${
-                    isCurrent ? 'bg-[#211A33]' : 'bg-[#1A1D24] hover:bg-[#232732]'
-                  }`}
+        {/* Track List (100% Solid Opaque Rows) */}
+        <ul className="divide-y divide-[#252A36] border border-[#2D3342] bg-[#1A1D24] max-h-52 overflow-y-auto">
+          {playlist.map((track, idx) => {
+            const isCurrent = idx === currentIndex;
+            return (
+              <li
+                key={track.id}
+                className={`flex items-center justify-between gap-3 px-3 py-2.5 transition-colors ${
+                  isCurrent ? 'bg-[#211A33]' : 'bg-[#1A1D24] hover:bg-[#232732]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => switchToTrack(idx, true)}
+                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
                 >
-                  <button
-                    type="button"
-                    onClick={() => switchToTrack(idx, true)}
-                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                  <span
+                    className={`font-mono text-xs tabular-nums shrink-0 ${
+                      isCurrent ? 'text-[#22D3EE] font-semibold' : 'text-slate-500'
+                    }`}
                   >
-                    <span
-                      className={`font-mono text-xs tabular-nums shrink-0 ${
-                        isCurrent ? 'text-[#22D3EE] font-semibold' : 'text-slate-500'
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <div className="min-w-0">
+                    <p
+                      className={`font-sans text-xs font-semibold truncate ${
+                        isCurrent ? 'text-[#E9D5FF]' : 'text-slate-200'
                       }`}
                     >
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                    <div className="min-w-0">
-                      <p
-                        className={`font-sans text-xs font-semibold truncate ${
-                          isCurrent ? 'text-[#E9D5FF]' : 'text-slate-200'
-                        }`}
-                      >
-                        {track.title}
-                      </p>
-                      <p className="font-mono text-[11px] text-slate-400 truncate">
-                        {getTrackSourceMeta(track)}
-                      </p>
-                    </div>
-                  </button>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {track.sourceUrl && (
-                      <a
-                        href={track.sourceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`Mở nguồn gốc ${track.title}`}
-                        title="Mở nguồn gốc"
-                        className="p-1.5 text-slate-400 hover:text-[#22D3EE] transition-colors"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                      </a>
-                    )}
-                    {!track.isDefault && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveTrack(track.id, idx)}
-                        aria-label={`Xóa ${track.title}`}
-                        title="Xóa bài tự thêm"
-                        className="p-1.5 text-slate-400 hover:text-[#FB7185] transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
-                    )}
+                      {track.title}
+                    </p>
+                    <p className="font-mono text-[11px] text-slate-400 truncate">
+                      {getTrackSourceMeta(track)}
+                    </p>
                   </div>
-                </li>
-              );
-            })}
-          </ul>
+                </button>
 
-          {/* Add Custom Audio URL / YouTube Link / Local Device File */}
-          <form onSubmit={handleAddTrack} className="space-y-2.5 pt-1">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-mono text-[11px] text-[#C084FC] font-medium">
-                Thêm link MP3/âm thanh, link YouTube hoặc chọn file từ máy
-              </p>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {track.sourceUrl && (
+                    <a
+                      href={track.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Mở nguồn gốc ${track.title}`}
+                      title="Mở nguồn gốc"
+                      className="p-1.5 text-slate-400 hover:text-[#22D3EE] transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                  )}
+                  {!track.isDefault && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveTrack(track.id, idx)}
+                      aria-label={`Xóa ${track.title}`}
+                      title="Xóa bài tự thêm"
+                      className="p-1.5 text-slate-400 hover:text-[#FB7185] transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="audio/*"
-                multiple
-                onChange={handleLocalFileChange}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="cyber-clip-btn inline-flex items-center gap-1.5 px-2.5 py-1 border border-[#2D3854] bg-[#1A1D24] hover:border-[#22D3EE] hover:text-[#22D3EE] text-[11px] font-display font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Upload className="w-3 h-3" aria-hidden="true" />
-                <span>Chọn file từ máy</span>
-              </button>
-            </div>
+        {/* Add Custom Spotify / Audio URL / YouTube Link / Local Device File */}
+        <form onSubmit={handleAddTrack} className="space-y-2.5 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-mono text-[11px] text-[#C084FC] font-medium">
+              Dán link Spotify (track/album/playlist), MP3, YouTube hoặc chọn file máy
+            </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-              <input
-                type="text"
-                value={urlInput}
-                onChange={(e) => {
-                  setUrlInput(e.target.value);
-                  if (formError) setFormError(null);
-                }}
-                placeholder="Link MP3 (https://...mp3, /audio/...) hoặc YouTube"
-                aria-label="Đường dẫn âm thanh hoặc YouTube mới"
-                className="sm:col-span-6 px-3 py-2 bg-[#07090F] border border-[#2D3854] focus:border-[#22D3EE] focus:outline-none font-mono text-xs text-slate-100 placeholder:text-slate-500"
-              />
-              <input
-                type="text"
-                value={titleInput}
-                onChange={(e) => setTitleInput(e.target.value)}
-                placeholder="Tên bài (để trống để tự lấy)"
-                aria-label="Tên bài nhạc tùy chọn"
-                className="sm:col-span-4 px-3 py-2 bg-[#07090F] border border-[#2D3854] focus:border-[#A855F7] focus:outline-none font-sans text-xs text-slate-100 placeholder:text-slate-500"
-              />
-              <button
-                type="submit"
-                disabled={isAddingTrack}
-                className="cyber-clip-btn sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#9333EA] hover:bg-[#7E22CE] disabled:opacity-60 text-[#FAF5FF] font-display text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors"
-              >
-                {isAddingTrack ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span>Thêm</span>
-              </button>
-            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="audio/*"
+              multiple
+              onChange={handleLocalFileChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="cyber-clip-btn inline-flex items-center gap-1.5 px-2.5 py-1 border border-[#2D3854] bg-[#1A1D24] hover:border-[#22D3EE] hover:text-[#22D3EE] text-[11px] font-display font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Upload className="w-3 h-3" aria-hidden="true" />
+              <span>Chọn file từ máy</span>
+            </button>
+          </div>
 
-            {formError && (
-              <p className="font-sans text-xs text-[#FB7185]">{formError}</p>
-            )}
-          </form>
-        </div>
-      )}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              type="text"
+              value={urlInput}
+              onChange={(e) => {
+                setUrlInput(e.target.value);
+                if (formError) setFormError(null);
+              }}
+              placeholder="Link Spotify, MP3 (/audio/...) hoặc YouTube"
+              aria-label="Đường dẫn Spotify, âm thanh hoặc YouTube mới"
+              className="sm:col-span-6 px-3 py-2 bg-[#07090F] border border-[#2D3854] focus:border-[#22D3EE] focus:outline-none font-mono text-xs text-slate-100 placeholder:text-slate-500"
+            />
+            <input
+              type="text"
+              value={titleInput}
+              onChange={(e) => setTitleInput(e.target.value)}
+              placeholder="Tên bài (để trống để tự lấy)"
+              aria-label="Tên bài nhạc tùy chọn"
+              className="sm:col-span-4 px-3 py-2 bg-[#07090F] border border-[#2D3854] focus:border-[#A855F7] focus:outline-none font-sans text-xs text-slate-100 placeholder:text-slate-500"
+            />
+            <button
+              type="submit"
+              disabled={isAddingTrack}
+              className="cyber-clip-btn sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#9333EA] hover:bg-[#7E22CE] disabled:opacity-60 text-[#FAF5FF] font-display text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors"
+            >
+              {isAddingTrack ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>Thêm</span>
+            </button>
+          </div>
+
+          {formError && (
+            <p className="font-sans text-xs text-[#FB7185]">{formError}</p>
+          )}
+        </form>
+      </div>
     </div>
   );
 };
