@@ -8,6 +8,7 @@ import {
   serverTimestamp,
   setDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 
@@ -43,6 +44,7 @@ export interface PublishPlaylistTrackInput {
 const VALID_URL_REGEX = /^(https?:\/\/|\/).+$/;
 const VALID_YT_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
 const VALID_SPOTIFY_URI_REGEX = /^spotify:(track|album|playlist):[a-zA-Z0-9]{10,40}$/;
+export const MAX_BATCH_CLOUD_TRACKS = 50;
 
 function clampString(value: unknown, maxLen: number, fallback: string): string {
   const str = typeof value === 'string' ? value.trim() : '';
@@ -135,7 +137,7 @@ export function subscribeSharedPlaylistTracks(
   const q = query(
     collection(db, path),
     where('isPublished', '==', true),
-    limit(100)
+    limit(250)
   );
 
   return onSnapshot(
@@ -164,18 +166,14 @@ export function subscribeSharedPlaylistTracks(
   );
 }
 
-export async function publishPlaylistTrackToCloud(
+function buildValidatedPlaylistPayload(
   input: PublishPlaylistTrackInput,
-  addedByLabel: string
-): Promise<string> {
-  const currentUser = auth.currentUser;
-  if (!currentUser || !currentUser.emailVerified) {
-    throw new Error('Vui lòng kết nối tài khoản Google quản trị Empress để đồng bộ bài nhạc.');
-  }
-
-  const safeId = sanitizeTrackId(input.id, `track_${Date.now()}`);
-  const path = `playlistTracks/${safeId}`;
-
+  addedByLabel: string,
+  addedByUid: string,
+  addedOrder: number,
+  fallbackIdSuffix: string
+) {
+  const safeId = sanitizeTrackId(input.id, `track_${fallbackIdSuffix}`);
   const cleanSourceUrl = clampString(input.sourceUrl, 500, '');
   if (!cleanSourceUrl || !VALID_URL_REGEX.test(cleanSourceUrl)) {
     throw new Error('Đường dẫn nguồn nhạc không hợp lệ (cần bắt đầu bằng https://, http:// hoặc /).');
@@ -208,28 +206,88 @@ export async function publishPlaylistTrackToCloud(
     audioUrl = aUrl;
   }
 
-  const payload = {
-    kind: input.kind,
-    title: clampString(input.title, 160, 'Soundtrack Đồng bộ'),
-    subtitle: clampString(input.subtitle, 160, 'Đồng bộ Cấp 4'),
-    sourceUrl: cleanSourceUrl,
-    audioUrl,
-    youtubeId,
-    spotifyUri,
-    spotifyType,
-    addedOrder: Date.now(),
-    isPublished: true,
-    addedByUid: currentUser.uid,
-    addedByLabel: clampString(addedByLabel, 80, 'arisialaurel0 · Empress'),
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+  return {
+    safeId,
+    payload: {
+      kind: input.kind,
+      title: clampString(input.title, 160, 'Soundtrack Đồng bộ'),
+      subtitle: clampString(input.subtitle, 160, 'Đồng bộ Cấp 4'),
+      sourceUrl: cleanSourceUrl,
+      audioUrl,
+      youtubeId,
+      spotifyUri,
+      spotifyType,
+      addedOrder,
+      isPublished: true,
+      addedByUid,
+      addedByLabel: clampString(addedByLabel, 80, 'arisialaurel0 · Empress'),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    },
   };
+}
+
+export async function publishPlaylistTrackToCloud(
+  input: PublishPlaylistTrackInput,
+  addedByLabel: string
+): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !currentUser.emailVerified) {
+    throw new Error('Vui lòng kết nối tài khoản Google quản trị Empress để đồng bộ bài nhạc.');
+  }
+
+  const now = Date.now();
+  const { safeId, payload } = buildValidatedPlaylistPayload(
+    input,
+    addedByLabel,
+    currentUser.uid,
+    now,
+    String(now)
+  );
+  const path = `playlistTracks/${safeId}`;
 
   try {
     await setDoc(doc(db, 'playlistTracks', safeId), payload);
     return safeId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function publishPlaylistTracksBatchToCloud(
+  inputs: PublishPlaylistTrackInput[],
+  addedByLabel: string
+): Promise<string[]> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !currentUser.emailVerified) {
+    throw new Error('Vui lòng kết nối tài khoản Google quản trị Empress để đồng bộ danh sách nhạc.');
+  }
+  if (inputs.length === 0) return [];
+  if (inputs.length > MAX_BATCH_CLOUD_TRACKS) {
+    throw new Error(`Chỉ được đồng bộ tối đa ${MAX_BATCH_CLOUD_TRACKS} URL trong một lần.`);
+  }
+
+  const batch = writeBatch(db);
+  const baseOrder = Date.now();
+  const savedIds: string[] = [];
+
+  inputs.forEach((input, idx) => {
+    const { safeId, payload } = buildValidatedPlaylistPayload(
+      input,
+      addedByLabel,
+      currentUser.uid,
+      baseOrder + idx,
+      `${baseOrder}_${idx}`
+    );
+    batch.set(doc(db, 'playlistTracks', safeId), payload);
+    savedIds.push(safeId);
+  });
+
+  try {
+    await batch.commit();
+    return savedIds;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'playlistTracks');
   }
 }
 

@@ -25,8 +25,9 @@ import { signInWithPopup, type User } from 'firebase/auth';
 import { auth, BOOTSTRAP_ADMIN_EMAIL, googleProvider } from '../firebase';
 import {
   deletePlaylistTrackFromCloud,
-  publishPlaylistTrackToCloud,
+  publishPlaylistTracksBatchToCloud,
   subscribeSharedPlaylistTracks,
+  type PublishPlaylistTrackInput,
 } from '../services/playlistStore';
 
 export type SoundtrackKind = 'hybrid' | 'audio' | 'local' | 'youtube' | 'spotify';
@@ -145,6 +146,9 @@ declare global {
 
 const STORAGE_TRACKS_KEY = 'amethyst_ais_soundtracks_v1';
 const STORAGE_PREFS_KEY = 'amethyst_ais_audio_prefs_v1';
+const MAX_BATCH_URLS = 50;
+const OEMBED_CONCURRENCY = 6;
+const OEMBED_TIMEOUT_MS = 4000;
 
 const DEFAULT_SOUNDTRACKS: SoundtrackItem[] = [
   {
@@ -443,6 +447,55 @@ function getTrackDedupeKey(track: SoundtrackItem): string {
   return `id:${track.id}`;
 }
 
+function splitCommaSeparatedUrls(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((segment) => segment.trim())
+    .filter((segment) => segment.length > 0);
+}
+
+async function fetchJsonWithTimeout<T>(url: string, timeoutMs: number): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function runWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T, idx: number) => Promise<R>,
+  onProgress?: (completed: number, total: number) => void
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  if (items.length === 0) return results;
+
+  let cursor = 0;
+  let completed = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+
+  const runWorker = async () => {
+    while (true) {
+      const idx = cursor;
+      cursor += 1;
+      if (idx >= items.length) break;
+      results[idx] = await worker(items[idx], idx);
+      completed += 1;
+      onProgress?.(completed, items.length);
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  return results;
+}
+
 export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
   isEmpress = false,
   accountLabel,
@@ -463,6 +516,7 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
   const [loopMode, setLoopMode] = useState<LoopMode>(initialPrefs.loopMode);
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [awaitingGestureUnlock, setAwaitingGestureUnlock] = useState<boolean>(false);
 
   // Empress cloud sync controls & add-track form state
   const [syncToCloudMode, setSyncToCloudMode] = useState<boolean>(true);
@@ -473,6 +527,11 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [formInfo, setFormInfo] = useState<string | null>(null);
   const [isAddingTrack, setIsAddingTrack] = useState<boolean>(false);
+  const [batchProgress, setBatchProgress] = useState<{
+    completed: number;
+    total: number;
+    phase: 'resolving' | 'syncing';
+  } | null>(null);
 
   const deckContainerRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -503,6 +562,9 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
   const mp3FailedIdsRef = useRef<Set<string>>(new Set());
   const localObjectUrlsRef = useRef<Set<string>>(new Set());
   const pendingAutoPlayIdRef = useRef<string | null>(null);
+  const startupAutoplayArmedRef = useRef<boolean>(false);
+  const awaitingGestureUnlockRef = useRef<boolean>(false);
+  const ytAutoplayWatchdogRef = useRef<number | null>(null);
 
   // Real-time Firestore subscription: broadcasts Empress shared tracks to every login & device
   useEffect(() => {
@@ -586,9 +648,13 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
     audio.muted = isMuted;
   }, [volume, isMuted]);
 
-  // Cleanup YouTube player, Spotify controller, and local Blob URLs on unmount
+  // Cleanup YouTube player, Spotify controller, autoplay timers, and local Blob URLs on unmount
   useEffect(() => {
     return () => {
+      if (ytAutoplayWatchdogRef.current !== null) {
+        window.clearTimeout(ytAutoplayWatchdogRef.current);
+        ytAutoplayWatchdogRef.current = null;
+      }
       if (playerRef.current) {
         try {
           playerRef.current.destroy();
@@ -667,6 +733,47 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
       }
     }
   }, []);
+
+  // Startup autoplay watchdog & browser gesture-unlock helpers
+  const clearYtAutoplayWatchdog = useCallback(() => {
+    if (ytAutoplayWatchdogRef.current !== null) {
+      window.clearTimeout(ytAutoplayWatchdogRef.current);
+      ytAutoplayWatchdogRef.current = null;
+    }
+  }, []);
+
+  const disarmStartupAutoplay = useCallback(() => {
+    startupAutoplayArmedRef.current = false;
+    clearYtAutoplayWatchdog();
+    if (awaitingGestureUnlockRef.current) {
+      awaitingGestureUnlockRef.current = false;
+      setAwaitingGestureUnlock(false);
+    }
+  }, [clearYtAutoplayWatchdog]);
+
+  const armGestureUnlockFallback = useCallback(() => {
+    if (!startupAutoplayArmedRef.current) return;
+    clearYtAutoplayWatchdog();
+    awaitingGestureUnlockRef.current = true;
+    setAwaitingGestureUnlock(true);
+    setStatus('paused');
+  }, [clearYtAutoplayWatchdog]);
+
+  const scheduleYtAutoplayWatchdog = useCallback(() => {
+    if (!startupAutoplayArmedRef.current) return;
+    clearYtAutoplayWatchdog();
+    ytAutoplayWatchdogRef.current = window.setTimeout(() => {
+      ytAutoplayWatchdogRef.current = null;
+      if (
+        startupAutoplayArmedRef.current &&
+        activeEngineRef.current === 'youtube' &&
+        statusRef.current !== 'playing' &&
+        statusRef.current !== 'error'
+      ) {
+        armGestureUnlockFallback();
+      }
+    }, 1500);
+  }, [armGestureUnlockFallback, clearYtAutoplayWatchdog]);
 
   // Forward ref for track advance callback so all 3 engines share identical loop logic
   const playTrackAtIndexRef = useRef<(idx: number, autoPlay: boolean) => void>(() => {});
@@ -911,6 +1018,7 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
         if (autoPlay) {
           setStatus('loading');
           playerRef.current.loadVideoById(videoId);
+          scheduleYtAutoplayWatchdog();
         } else {
           setStatus('paused');
           playerRef.current.cueVideoById(videoId);
@@ -961,11 +1069,13 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
                 if (latestTarget.videoId !== target.videoId) {
                   if (latestTarget.autoPlay) {
                     event.target.loadVideoById(latestTarget.videoId);
+                    scheduleYtAutoplayWatchdog();
                   } else {
                     event.target.cueVideoById(latestTarget.videoId);
                   }
                 } else if (latestTarget.autoPlay) {
                   event.target.playVideo();
+                  scheduleYtAutoplayWatchdog();
                 } else {
                   setStatus('paused');
                 }
@@ -978,12 +1088,17 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
               if (!YTState) return;
 
               if (state === YTState.PLAYING) {
+                disarmStartupAutoplay();
                 setStatus('playing');
                 setErrorMessage(null);
                 const d = event.target.getDuration();
                 if (Number.isFinite(d) && d > 0) setDuration(d);
-              } else if (state === YTState.PAUSED) {
-                setStatus('paused');
+              } else if (state === YTState.PAUSED || state === YTState.CUED) {
+                if (startupAutoplayArmedRef.current) {
+                  armGestureUnlockFallback();
+                } else if (state === YTState.PAUSED) {
+                  setStatus('paused');
+                }
               } else if (state === YTState.BUFFERING) {
                 setStatus('loading');
               } else if (state === YTState.ENDED) {
@@ -992,6 +1107,7 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
             },
             onError: (event) => {
               if (activeEngineRef.current !== 'youtube') return;
+              disarmStartupAutoplay();
               setStatus('error');
               const code = event.data;
               const current = playlistRef.current[currentIndexRef.current];
@@ -1028,7 +1144,14 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
         }
       }
     },
-    [handleTrackEnded, stopHtml5Engine, stopSpotifyEngine]
+    [
+      armGestureUnlockFallback,
+      disarmStartupAutoplay,
+      handleTrackEnded,
+      scheduleYtAutoplayWatchdog,
+      stopHtml5Engine,
+      stopSpotifyEngine,
+    ]
   );
 
   const launchHtml5Audio = useCallback(
@@ -1058,14 +1181,22 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
         void audio.play().catch((err: unknown) => {
           if (err instanceof DOMException && err.name === 'AbortError') return;
           if (activeEngineRef.current === 'html5' && audio.error == null) {
-            setStatus('paused');
+            if (
+              startupAutoplayArmedRef.current &&
+              err instanceof DOMException &&
+              err.name === 'NotAllowedError'
+            ) {
+              armGestureUnlockFallback();
+            } else if (!(err instanceof DOMException && err.name === 'NotSupportedError')) {
+              setStatus('paused');
+            }
           }
         });
       } else {
         setStatus('paused');
       }
     },
-    [stopSpotifyEngine, stopYouTubeEngine]
+    [armGestureUnlockFallback, stopSpotifyEngine, stopYouTubeEngine]
   );
 
   const switchToTrack = useCallback(
@@ -1106,6 +1237,77 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
   );
 
   playTrackAtIndexRef.current = switchToTrack;
+
+  // Always auto-start playback from Track 1 on page open or reload
+  useEffect(() => {
+    startupAutoplayArmedRef.current = true;
+    playTrackAtIndexRef.current(0, true);
+    return () => {
+      clearYtAutoplayWatchdog();
+    };
+  }, [clearYtAutoplayWatchdog]);
+
+  // If browser autoplay policy blocks initial audio, unlock Track 1 on the user's first page interaction
+  useEffect(() => {
+    if (!awaitingGestureUnlock) return;
+
+    const unlockFromUserGesture = (event: Event) => {
+      const target = event.target as Node | null;
+      const isInsideDeck = Boolean(target && deckContainerRef.current?.contains(target));
+
+      // If the user directly clicked or activated a control inside the deck, let that button handle it cleanly
+      if (isInsideDeck) {
+        if (event.type === 'pointerdown') {
+          disarmStartupAutoplay();
+          return;
+        }
+        if (event.type === 'keydown') {
+          const key = (event as KeyboardEvent).key;
+          if (key === 'Enter' || key === ' ') {
+            disarmStartupAutoplay();
+            return;
+          }
+        }
+      }
+
+      disarmStartupAutoplay();
+      setErrorMessage(null);
+      autoPlayWantedRef.current = true;
+
+      if (activeEngineRef.current === 'html5') {
+        const audio = audioRef.current;
+        if (audio && audio.getAttribute('data-loaded-src')) {
+          setStatus('loading');
+          void audio.play().catch((err: unknown) => {
+            if (err instanceof DOMException && err.name === 'AbortError') return;
+            setStatus('paused');
+          });
+          return;
+        }
+      } else if (
+        activeEngineRef.current === 'youtube' &&
+        playerReadyRef.current &&
+        playerRef.current
+      ) {
+        setStatus('loading');
+        if (!isMutedRef.current) {
+          playerRef.current.unMute();
+        }
+        playerRef.current.setVolume(volumeRef.current);
+        playerRef.current.playVideo();
+        return;
+      }
+
+      playTrackAtIndexRef.current(currentIndexRef.current, true);
+    };
+
+    window.addEventListener('pointerdown', unlockFromUserGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', unlockFromUserGesture, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockFromUserGesture, { capture: true });
+      window.removeEventListener('keydown', unlockFromUserGesture, { capture: true });
+    };
+  }, [awaitingGestureUnlock, disarmStartupAutoplay]);
 
   // Keep active playback stable when remote Empress updates arrive, and auto-play newly published tracks
   useEffect(() => {
@@ -1170,6 +1372,7 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
   };
 
   const handleTogglePlay = () => {
+    disarmStartupAutoplay();
     if (status === 'playing') {
       autoPlayWantedRef.current = false;
       if (activeEngineRef.current === 'html5') {
@@ -1224,6 +1427,7 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
   };
 
   const handlePrev = () => {
+    disarmStartupAutoplay();
     if (currentTime > 4) {
       if (activeEngineRef.current === 'html5' && audioRef.current) {
         audioRef.current.currentTime = 0;
@@ -1250,6 +1454,7 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
   };
 
   const handleNext = () => {
+    disarmStartupAutoplay();
     const shouldAutoPlay = status === 'playing' || status === 'loading';
     if (loopModeRef.current === 'shuffle') {
       switchToTrack(pickRandomTrackIndex(), shouldAutoPlay);
@@ -1365,11 +1570,23 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
 
   const handleAddTrack = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAddingTrack) return;
+
     setFormError(null);
     setFormInfo(null);
-    const raw = urlInput.trim();
-    if (!raw) {
-      setFormError('Hãy dán link Spotify, link MP3/âm thanh trực tiếp hoặc link YouTube.');
+
+    const rawTokens = splitCommaSeparatedUrls(urlInput);
+    if (rawTokens.length === 0) {
+      setFormError(
+        'Hãy dán 1 hoặc nhiều link Spotify, MP3/âm thanh trực tiếp, hoặc YouTube (cách nhau bằng dấu ",").'
+      );
+      return;
+    }
+
+    if (rawTokens.length > MAX_BATCH_URLS) {
+      setFormError(
+        `Chỉ được thêm tối đa ${MAX_BATCH_URLS} URL mỗi lần (bạn đang dán ${rawTokens.length} URL). Hãy giảm xuống tối đa ${MAX_BATCH_URLS} URL.`
+      );
       return;
     }
 
@@ -1389,247 +1606,259 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
       }
     }
 
+    const isBatchSubmission = rawTokens.length > 1;
     const publisherLabel = accountLabel ? `${accountLabel} · Empress` : 'arisialaurel0 · Empress';
 
-    const appendLocalAndPlay = (newItem: SoundtrackItem) => {
-      const nextLocal = [...localTracks, newItem];
+    type ParsedCandidate =
+      | { kind: 'spotify'; parsed: ParsedSpotifyLink }
+      | { kind: 'youtube'; youtubeId: string }
+      | { kind: 'audio'; audioUrl: string };
+
+    const seenKeys = new Set(playlistRef.current.map(getTrackDedupeKey));
+    const validCandidates: ParsedCandidate[] = [];
+    let duplicateCount = 0;
+    let invalidCount = 0;
+
+    for (const token of rawTokens) {
+      const spotifyParsed = parseSpotifyInput(token);
+      if (spotifyParsed) {
+        const key = `sp:${spotifyParsed.uri}`;
+        if (seenKeys.has(key)) {
+          duplicateCount += 1;
+        } else {
+          seenKeys.add(key);
+          validCandidates.push({ kind: 'spotify', parsed: spotifyParsed });
+        }
+        continue;
+      }
+
+      const youtubeId = extractYouTubeId(token);
+      if (youtubeId) {
+        const key = `yt:${youtubeId}`;
+        if (seenKeys.has(key)) {
+          duplicateCount += 1;
+        } else {
+          seenKeys.add(key);
+          validCandidates.push({ kind: 'youtube', youtubeId });
+        }
+        continue;
+      }
+
+      const audioUrl = normalizeAudioUrl(token);
+      if (audioUrl) {
+        const key = `au:${audioUrl}`;
+        if (seenKeys.has(key)) {
+          duplicateCount += 1;
+        } else {
+          seenKeys.add(key);
+          validCandidates.push({ kind: 'audio', audioUrl });
+        }
+        continue;
+      }
+
+      invalidCount += 1;
+    }
+
+    if (validCandidates.length === 0) {
+      if (!isBatchSubmission) {
+        setFormError(
+          duplicateCount > 0
+            ? 'Liên kết này đã có trong danh sách phát.'
+            : 'Link chưa hợp lệ. Hãy dán link Spotify (track/album/playlist), URL MP3 (/audio/...) hoặc YouTube.'
+        );
+      } else {
+        const reasons: string[] = [];
+        if (duplicateCount > 0) reasons.push(`${duplicateCount} link trùng`);
+        if (invalidCount > 0) reasons.push(`${invalidCount} link không hợp lệ`);
+        setFormError(`Không có URL mới hợp lệ để thêm (${reasons.join(', ')}).`);
+      }
+      return;
+    }
+
+    const buildSkipSummarySuffix = (): string => {
+      const skipped: string[] = [];
+      if (duplicateCount > 0) skipped.push(`${duplicateCount} link trùng`);
+      if (invalidCount > 0) skipped.push(`${invalidCount} link không hợp lệ`);
+      return skipped.length > 0 ? ` (bỏ qua ${skipped.join(', ')})` : '';
+    };
+
+    const customSingleTitle = !isBatchSubmission ? titleInput.trim() : '';
+    const basePlaylistLen = playlistRef.current.length;
+    const batchBaseTs = Date.now();
+
+    setIsAddingTrack(true);
+    setBatchProgress(
+      validCandidates.length > 1
+        ? { completed: 0, total: validCandidates.length, phase: 'resolving' }
+        : null
+    );
+
+    try {
+      const resolvedItems = await runWithConcurrency<ParsedCandidate, SoundtrackItem>(
+        validCandidates,
+        OEMBED_CONCURRENCY,
+        async (candidate, idx) => {
+          const trackNumber = basePlaylistLen + idx + 1;
+
+          if (candidate.kind === 'spotify') {
+            const typeLabel = formatSpotifyTypeLabel(candidate.parsed.type);
+            let resolvedTitle = customSingleTitle;
+            if (!resolvedTitle) {
+              const data = await fetchJsonWithTimeout<{ title?: string }>(
+                `https://open.spotify.com/oembed?url=${encodeURIComponent(
+                  candidate.parsed.webUrl
+                )}`,
+                OEMBED_TIMEOUT_MS
+              );
+              if (data?.title) resolvedTitle = data.title;
+            }
+            if (!resolvedTitle) {
+              resolvedTitle = `Spotify ${typeLabel} #${String(trackNumber).padStart(2, '0')}`;
+            }
+
+            return {
+              id: `sp_${candidate.parsed.type}_${candidate.parsed.id}_${batchBaseTs}_${idx}`,
+              kind: 'spotify',
+              scope: shouldPublishCloud ? 'cloud' : 'local',
+              spotifyUri: candidate.parsed.uri,
+              spotifyType: candidate.parsed.type,
+              title: resolvedTitle,
+              subtitle: `Spotify · ${typeLabel}`,
+              sourceUrl: candidate.parsed.webUrl,
+              isDefault: false,
+            };
+          }
+
+          if (candidate.kind === 'youtube') {
+            let resolvedTitle = customSingleTitle;
+            let resolvedSubtitle = 'YouTube · Soundtrack';
+            if (!resolvedTitle) {
+              const data = await fetchJsonWithTimeout<{ title?: string; author_name?: string }>(
+                `https://www.youtube.com/oembed?url=${encodeURIComponent(
+                  `https://www.youtube.com/watch?v=${candidate.youtubeId}`
+                )}&format=json`,
+                OEMBED_TIMEOUT_MS
+              );
+              if (data?.title) resolvedTitle = data.title;
+              if (data?.author_name) resolvedSubtitle = `YouTube · ${data.author_name}`;
+            }
+            if (!resolvedTitle) {
+              resolvedTitle = `Soundtrack #${String(trackNumber).padStart(2, '0')} (${candidate.youtubeId})`;
+            }
+
+            return {
+              id: `yt_${candidate.youtubeId}_${batchBaseTs}_${idx}`,
+              kind: 'youtube',
+              scope: shouldPublishCloud ? 'cloud' : 'local',
+              youtubeId: candidate.youtubeId,
+              title: resolvedTitle,
+              subtitle: resolvedSubtitle,
+              sourceUrl: `https://youtu.be/${candidate.youtubeId}`,
+              isDefault: false,
+            };
+          }
+
+          const resolvedTitle =
+            customSingleTitle || deriveTitleFromAudioPath(candidate.audioUrl, trackNumber);
+          const resolvedSubtitle = candidate.audioUrl.startsWith('/')
+            ? `MP3 Cục bộ · ${candidate.audioUrl}`
+            : 'Audio URL · HTML5';
+
+          return {
+            id: `audio_${batchBaseTs}_${idx}`,
+            kind: 'audio',
+            scope: shouldPublishCloud ? 'cloud' : 'local',
+            audioUrl: candidate.audioUrl,
+            title: resolvedTitle,
+            subtitle: resolvedSubtitle,
+            sourceUrl: candidate.audioUrl,
+            isDefault: false,
+          };
+        },
+        (completed, total) => {
+          if (total > 1) {
+            setBatchProgress({ completed, total, phase: 'resolving' });
+          }
+        }
+      );
+
+      if (shouldPublishCloud) {
+        if (resolvedItems.length > 1) {
+          setBatchProgress({
+            completed: resolvedItems.length,
+            total: resolvedItems.length,
+            phase: 'syncing',
+          });
+        }
+
+        const cloudPayloads: PublishPlaylistTrackInput[] = resolvedItems.map((item) => ({
+          id: item.id,
+          kind: item.kind === 'spotify' || item.kind === 'youtube' ? item.kind : 'audio',
+          title: item.title,
+          subtitle: item.subtitle,
+          sourceUrl: item.sourceUrl ?? item.audioUrl ?? '',
+          audioUrl: item.audioUrl,
+          youtubeId: item.youtubeId,
+          spotifyUri: item.spotifyUri,
+          spotifyType: item.spotifyType,
+        }));
+
+        const savedIds = await publishPlaylistTracksBatchToCloud(cloudPayloads, publisherLabel);
+        setUrlInput('');
+        setTitleInput('');
+
+        const skipSuffix = buildSkipSummarySuffix();
+        if (!isBatchSubmission && savedIds.length === 1) {
+          disarmStartupAutoplay();
+          const savedId = savedIds[0];
+          pendingAutoPlayIdRef.current = savedId;
+          const singleTitle = resolvedItems[0]?.title ?? 'bài mới';
+          onSyncNotice?.(`Đã đồng bộ "${singleTitle}" tới mọi tài khoản.`);
+          const immediateIdx = playlistRef.current.findIndex((item) => item.id === savedId);
+          if (immediateIdx >= 0) {
+            pendingAutoPlayIdRef.current = null;
+            switchToTrack(immediateIdx, true);
+          }
+        } else {
+          const summary = `Đã đồng bộ ${savedIds.length} bài mới tới mọi tài khoản${skipSuffix}.`;
+          setFormInfo(summary);
+          onSyncNotice?.(summary);
+        }
+        return;
+      }
+
+      // Local device mode: append all valid tracks in one atomic state update
+      const nextLocal = [...localTracks, ...resolvedItems];
       const cloudKeys = new Set(cloudTracks.map(getTrackDedupeKey));
       const dedupedLocal = nextLocal.filter((item) => !cloudKeys.has(getTrackDedupeKey(item)));
       const nextFull = [...DEFAULT_SOUNDTRACKS, ...cloudTracks, ...dedupedLocal];
-      const nextIdx = nextFull.findIndex((item) => item.id === newItem.id);
+
       setLocalTracks(nextLocal);
       playlistRef.current = nextFull;
       setUrlInput('');
       setTitleInput('');
-      if (nextIdx >= 0) {
-        switchToTrack(nextIdx, true);
-      }
-    };
 
-    // 1. Detect Spotify track / album / playlist link or URI
-    const spotifyParsed = parseSpotifyInput(raw);
-    if (spotifyParsed) {
-      if (playlist.some((item) => item.spotifyUri === spotifyParsed.uri)) {
-        setFormError('Liên kết Spotify này đã có trong danh sách phát.');
-        return;
-      }
-
-      setIsAddingTrack(true);
-      try {
-        let resolvedTitle = titleInput.trim();
-        const typeLabel = formatSpotifyTypeLabel(spotifyParsed.type);
-        const resolvedSubtitle = `Spotify · ${typeLabel}`;
-
-        if (!resolvedTitle) {
-          try {
-            const res = await fetch(
-              `https://open.spotify.com/oembed?url=${encodeURIComponent(spotifyParsed.webUrl)}`
-            );
-            if (res.ok) {
-              const data = (await res.json()) as { title?: string };
-              if (data.title) resolvedTitle = data.title;
-            }
-          } catch {
-            // Fallback if oEmbed fails
-          }
+      if (!isBatchSubmission && resolvedItems.length === 1) {
+        disarmStartupAutoplay();
+        const nextIdx = nextFull.findIndex((item) => item.id === resolvedItems[0].id);
+        if (nextIdx >= 0) {
+          switchToTrack(nextIdx, true);
         }
-
-        if (!resolvedTitle) {
-          resolvedTitle = `Spotify ${typeLabel} #${String(playlist.length + 1).padStart(2, '0')}`;
-        }
-
-        const candidateId = `sp_${spotifyParsed.type}_${spotifyParsed.id}_${Date.now()}`;
-
-        if (shouldPublishCloud) {
-          const savedId = await publishPlaylistTrackToCloud(
-            {
-              id: candidateId,
-              kind: 'spotify',
-              spotifyUri: spotifyParsed.uri,
-              spotifyType: spotifyParsed.type,
-              title: resolvedTitle,
-              subtitle: resolvedSubtitle,
-              sourceUrl: spotifyParsed.webUrl,
-            },
-            publisherLabel
-          );
-          pendingAutoPlayIdRef.current = savedId;
-          setUrlInput('');
-          setTitleInput('');
-          onSyncNotice?.(`Đã đồng bộ "${resolvedTitle}" tới mọi tài khoản.`);
-          const immediateIdx = playlistRef.current.findIndex((item) => item.id === savedId);
-          if (immediateIdx >= 0) {
-            pendingAutoPlayIdRef.current = null;
-            switchToTrack(immediateIdx, true);
-          }
-          return;
-        }
-
-        appendLocalAndPlay({
-          id: candidateId,
-          kind: 'spotify',
-          scope: 'local',
-          spotifyUri: spotifyParsed.uri,
-          spotifyType: spotifyParsed.type,
-          title: resolvedTitle,
-          subtitle: resolvedSubtitle,
-          sourceUrl: spotifyParsed.webUrl,
-          isDefault: false,
-        });
-      } catch (err) {
-        setFormError(
-          err instanceof Error ? err.message : 'Không thể đồng bộ liên kết Spotify lên máy chủ.'
+      } else {
+        setFormInfo(
+          `Đã thêm ${resolvedItems.length} bài mới vào danh sách phát${buildSkipSummarySuffix()}.`
         );
-      } finally {
-        setIsAddingTrack(false);
       }
-      return;
-    }
-
-    // 2. Detect YouTube link or 11-char video ID
-    const youtubeId = extractYouTubeId(raw);
-    if (youtubeId) {
-      if (playlist.some((item) => item.youtubeId === youtubeId)) {
-        setFormError('Bản nhạc YouTube này đã có trong danh sách phát.');
-        return;
-      }
-
-      setIsAddingTrack(true);
-      try {
-        let resolvedTitle = titleInput.trim();
-        let resolvedSubtitle = 'YouTube · Soundtrack';
-
-        if (!resolvedTitle) {
-          try {
-            const res = await fetch(
-              `https://www.youtube.com/oembed?url=${encodeURIComponent(
-                `https://www.youtube.com/watch?v=${youtubeId}`
-              )}&format=json`
-            );
-            if (res.ok) {
-              const data = (await res.json()) as { title?: string; author_name?: string };
-              if (data.title) resolvedTitle = data.title;
-              if (data.author_name) resolvedSubtitle = `YouTube · ${data.author_name}`;
-            }
-          } catch {
-            // Fallback if oEmbed is blocked
-          }
-        }
-
-        if (!resolvedTitle) {
-          resolvedTitle = `Soundtrack #${String(playlist.length + 1).padStart(2, '0')} (${youtubeId})`;
-        }
-
-        const candidateId = `yt_${youtubeId}_${Date.now()}`;
-
-        if (shouldPublishCloud) {
-          const savedId = await publishPlaylistTrackToCloud(
-            {
-              id: candidateId,
-              kind: 'youtube',
-              youtubeId,
-              title: resolvedTitle,
-              subtitle: resolvedSubtitle,
-              sourceUrl: `https://youtu.be/${youtubeId}`,
-            },
-            publisherLabel
-          );
-          pendingAutoPlayIdRef.current = savedId;
-          setUrlInput('');
-          setTitleInput('');
-          onSyncNotice?.(`Đã đồng bộ "${resolvedTitle}" tới mọi tài khoản.`);
-          const immediateIdx = playlistRef.current.findIndex((item) => item.id === savedId);
-          if (immediateIdx >= 0) {
-            pendingAutoPlayIdRef.current = null;
-            switchToTrack(immediateIdx, true);
-          }
-          return;
-        }
-
-        appendLocalAndPlay({
-          id: candidateId,
-          kind: 'youtube',
-          scope: 'local',
-          youtubeId,
-          title: resolvedTitle,
-          subtitle: resolvedSubtitle,
-          sourceUrl: `https://youtu.be/${youtubeId}`,
-          isDefault: false,
-        });
-      } catch (err) {
-        setFormError(
-          err instanceof Error ? err.message : 'Không thể đồng bộ liên kết YouTube lên máy chủ.'
-        );
-      } finally {
-        setIsAddingTrack(false);
-      }
-      return;
-    }
-
-    // 3. Direct Audio URL (.mp3, .ogg, .wav, /audio/...)
-    const audioUrl = normalizeAudioUrl(raw);
-    if (!audioUrl) {
+    } catch (err) {
       setFormError(
-        'Link chưa hợp lệ. Hãy dán link Spotify (track/album/playlist), URL MP3 (/audio/...) hoặc YouTube.'
+        err instanceof Error
+          ? err.message
+          : 'Không thể thêm danh sách URL. Vui lòng thử lại.'
       );
-      return;
+    } finally {
+      setIsAddingTrack(false);
+      setBatchProgress(null);
     }
-
-    if (playlist.some((item) => item.audioUrl === audioUrl)) {
-      setFormError('Đường dẫn âm thanh này đã có trong danh sách phát.');
-      return;
-    }
-
-    const resolvedTitle =
-      titleInput.trim() || deriveTitleFromAudioPath(audioUrl, playlist.length + 1);
-    const resolvedSubtitle = audioUrl.startsWith('/')
-      ? `MP3 Cục bộ · ${audioUrl}`
-      : 'Audio URL · HTML5';
-    const candidateId = `audio_${Date.now()}`;
-
-    if (shouldPublishCloud) {
-      setIsAddingTrack(true);
-      try {
-        const savedId = await publishPlaylistTrackToCloud(
-          {
-            id: candidateId,
-            kind: 'audio',
-            audioUrl,
-            title: resolvedTitle,
-            subtitle: resolvedSubtitle,
-            sourceUrl: audioUrl,
-          },
-          publisherLabel
-        );
-        pendingAutoPlayIdRef.current = savedId;
-        setUrlInput('');
-        setTitleInput('');
-        onSyncNotice?.(`Đã đồng bộ "${resolvedTitle}" tới mọi tài khoản.`);
-        const immediateIdx = playlistRef.current.findIndex((item) => item.id === savedId);
-        if (immediateIdx >= 0) {
-          pendingAutoPlayIdRef.current = null;
-          switchToTrack(immediateIdx, true);
-        }
-      } catch (err) {
-        setFormError(
-          err instanceof Error ? err.message : 'Không thể đồng bộ đường dẫn âm thanh lên máy chủ.'
-        );
-      } finally {
-        setIsAddingTrack(false);
-      }
-      return;
-    }
-
-    appendLocalAndPlay({
-      id: candidateId,
-      kind: 'audio',
-      scope: 'local',
-      audioUrl,
-      title: resolvedTitle,
-      subtitle: resolvedSubtitle,
-      sourceUrl: audioUrl,
-      isDefault: false,
-    });
   };
 
   const handleLocalFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1736,6 +1965,9 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
   const isSpotifyActive = activeEngine === 'spotify';
   const progressPercent = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const effectiveVolumeScale = isMuted && !isSpotifyActive ? 0.15 : Math.max(0.25, volume / 100);
+  const detectedUrlCount = useMemo(() => splitCommaSeparatedUrls(urlInput).length, [urlInput]);
+  const isMultiUrlMode = detectedUrlCount > 1;
+  const isOverUrlLimit = detectedUrlCount > MAX_BATCH_URLS;
 
   const loopLabel =
     loopMode === 'all'
@@ -1781,7 +2013,7 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
       {/* Primary Native HTML5 Audio Engine */}
       <audio
         ref={audioRef}
-        preload="none"
+        preload="auto"
         playsInline
         onLoadedMetadata={(e) => {
           if (activeEngineRef.current !== 'html5') return;
@@ -1799,6 +2031,7 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
         }}
         onPlaying={() => {
           if (activeEngineRef.current !== 'html5') return;
+          disarmStartupAutoplay();
           setStatus('playing');
           setErrorMessage(null);
         }}
@@ -1844,10 +2077,18 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
               type="button"
               onClick={handleTogglePlay}
               aria-label={isPlaying ? 'Tạm dừng nhạc nền' : 'Phát nhạc nền'}
-              title={isPlaying ? 'Tạm dừng' : 'Phát nhạc nền'}
+              title={
+                isPlaying
+                  ? 'Tạm dừng'
+                  : awaitingGestureUnlock
+                  ? 'Chạm bất kỳ đâu hoặc bấm để bật Track 01'
+                  : 'Phát nhạc nền'
+              }
               className={`cyber-clip-btn w-9 h-8 flex items-center justify-center border transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C084FC] ${
                 isPlaying
                   ? 'border-[#22D3EE] bg-[#9333EA] text-[#FAF5FF] shadow-[0_0_12px_rgba(147,51,234,0.55)]'
+                  : awaitingGestureUnlock
+                  ? 'border-[#22D3EE] bg-[#142530] text-[#22D3EE] hover:bg-[#9333EA] hover:text-[#FAF5FF]'
                   : 'border-[#A855F7] bg-[#1A1330] text-[#E9D5FF] hover:bg-[#9333EA] hover:text-[#FAF5FF]'
               }`}
             >
@@ -2028,6 +2269,22 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
           </div>
         </div>
 
+        {/* Subtle Autoplay Unlock Hint (shown only when browser blocks initial unmuted audio) */}
+        {awaitingGestureUnlock && !errorMessage && (
+          <div className="mt-1.5 pt-1.5 border-t border-[#1F3447] flex items-center justify-between gap-2 text-[11px] text-[#22D3EE]">
+            <span className="font-mono truncate">
+              Track 01 đã sẵn sàng · Chạm hoặc gõ phím bất kỳ để bật nhạc nền
+            </span>
+            <button
+              type="button"
+              onClick={handleTogglePlay}
+              className="font-display text-[11px] font-semibold underline underline-offset-2 text-slate-100 hover:text-[#C084FC] shrink-0 cursor-pointer"
+            >
+              Bật ngay
+            </button>
+          </div>
+        )}
+
         {/* Inline Playback Error Banner */}
         {errorMessage && (
           <div className="mt-1.5 pt-1.5 border-t border-[#3B1D2A] flex items-center justify-between gap-2 text-[11px] text-[#FB7185]">
@@ -2148,7 +2405,10 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
               >
                 <button
                   type="button"
-                  onClick={() => switchToTrack(idx, true)}
+                  onClick={() => {
+                    disarmStartupAutoplay();
+                    switchToTrack(idx, true);
+                  }}
                   className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
                 >
                   <span
@@ -2299,14 +2559,27 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
           </div>
         )}
 
-        {/* Add Custom Spotify / Audio URL / YouTube Link / Local Device File */}
+        {/* Add Custom Spotify / Audio URL / YouTube Link (1 to 50 comma-separated URLs) / Local Device File */}
         <form onSubmit={handleAddTrack} className="space-y-2.5 pt-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-mono text-[11px] text-[#C084FC] font-medium">
-              {isEmpress && syncToCloudMode
-                ? 'Dán link Spotify, YouTube hoặc URL MP3 để phát sóng tới mọi tài khoản'
-                : 'Dán link Spotify (track/album/playlist), MP3, YouTube hoặc chọn file máy'}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <p className="font-mono text-[11px] text-[#C084FC] font-medium">
+                {isEmpress && syncToCloudMode
+                  ? `Dán tối đa ${MAX_BATCH_URLS} URL cách nhau dấu "," để đồng bộ mọi login`
+                  : `Dán tối đa ${MAX_BATCH_URLS} URL Spotify, MP3, YouTube cách nhau dấu ","`}
+              </p>
+              {detectedUrlCount > 0 && (
+                <span
+                  className={`inline-flex items-center px-1.5 py-0.5 border font-mono text-[10px] font-semibold tabular-nums shrink-0 ${
+                    isOverUrlLimit
+                      ? 'border-[#FB7185] bg-[#2B1420] text-[#FB7185]'
+                      : 'border-[#22D3EE]/60 bg-[#112233] text-[#22D3EE]'
+                  }`}
+                >
+                  {detectedUrlCount}/{MAX_BATCH_URLS} URL
+                </span>
+              )}
+            </div>
 
             <input
               ref={fileInputRef}
@@ -2326,42 +2599,78 @@ export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <input
-              type="text"
+          <div className="space-y-2">
+            <textarea
+              rows={2}
               value={urlInput}
               onChange={(e) => {
                 setUrlInput(e.target.value);
                 if (formError) setFormError(null);
               }}
-              placeholder="Link Spotify, MP3 (/audio/...) hoặc YouTube"
-              aria-label="Đường dẫn Spotify, âm thanh hoặc YouTube mới"
-              className="sm:col-span-6 px-3 py-2 bg-[#07090F] border border-[#2D3854] focus:border-[#22D3EE] focus:outline-none font-mono text-xs text-slate-100 placeholder:text-slate-500"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
+              placeholder="Dán 1 hoặc nhiều link cách nhau bằng dấu &quot;,&quot; (tối đa 50 URL Spotify, MP3, YouTube)"
+              aria-label="Danh sách tối đa 50 đường dẫn Spotify, âm thanh hoặc YouTube cách nhau bằng dấu phẩy"
+              className={`w-full px-3 py-2 bg-[#07090F] border focus:outline-none font-mono text-xs text-slate-100 placeholder:text-slate-500 resize-y max-h-36 ${
+                isOverUrlLimit
+                  ? 'border-[#FB7185] focus:border-[#FB7185]'
+                  : 'border-[#2D3854] focus:border-[#22D3EE]'
+              }`}
             />
-            <input
-              type="text"
-              value={titleInput}
-              onChange={(e) => setTitleInput(e.target.value)}
-              placeholder="Tên bài (để trống để tự lấy)"
-              aria-label="Tên bài nhạc tùy chọn"
-              className="sm:col-span-4 px-3 py-2 bg-[#07090F] border border-[#2D3854] focus:border-[#A855F7] focus:outline-none font-sans text-xs text-slate-100 placeholder:text-slate-500"
-            />
-            <button
-              type="submit"
-              disabled={isAddingTrack}
-              className="cyber-clip-btn sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#9333EA] hover:bg-[#7E22CE] disabled:opacity-60 text-[#FAF5FF] font-display text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors"
-            >
-              {isAddingTrack ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-              ) : isEmpress && syncToCloudMode ? (
-                <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-              <span>{isEmpress && syncToCloudMode ? 'Đồng bộ' : 'Thêm'}</span>
-            </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <input
+                type="text"
+                value={isMultiUrlMode ? '' : titleInput}
+                disabled={isMultiUrlMode || isAddingTrack}
+                onChange={(e) => setTitleInput(e.target.value)}
+                placeholder={
+                  isMultiUrlMode
+                    ? 'Tự động lấy tên từng bài khi dán nhiều URL'
+                    : 'Tên bài (để trống để tự lấy)'
+                }
+                aria-label="Tên bài nhạc tùy chọn"
+                className="sm:col-span-8 px-3 py-2 bg-[#07090F] border border-[#2D3854] focus:border-[#A855F7] focus:outline-none disabled:opacity-55 disabled:cursor-not-allowed font-sans text-xs text-slate-100 placeholder:text-slate-500"
+              />
+              <button
+                type="submit"
+                disabled={isAddingTrack || isOverUrlLimit}
+                className="cyber-clip-btn sm:col-span-4 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#9333EA] hover:bg-[#7E22CE] disabled:opacity-60 disabled:cursor-not-allowed text-[#FAF5FF] font-display text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors"
+              >
+                {isAddingTrack ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : isEmpress && syncToCloudMode ? (
+                  <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {batchProgress
+                    ? batchProgress.phase === 'syncing'
+                      ? `Đang đồng bộ ${batchProgress.total}...`
+                      : `Đang lấy tên ${batchProgress.completed}/${batchProgress.total}...`
+                    : isEmpress && syncToCloudMode
+                    ? isMultiUrlMode
+                      ? `Đồng bộ (${detectedUrlCount})`
+                      : 'Đồng bộ'
+                    : isMultiUrlMode
+                    ? `Thêm (${detectedUrlCount})`
+                    : 'Thêm'}
+                </span>
+              </button>
+            </div>
           </div>
 
+          {isOverUrlLimit && !formError && (
+            <p className="font-sans text-xs text-[#FB7185]">
+              Vượt giới hạn tối đa {MAX_BATCH_URLS} URL mỗi lần ({detectedUrlCount} URL). Hãy bớt{' '}
+              {detectedUrlCount - MAX_BATCH_URLS} URL để tiếp tục.
+            </p>
+          )}
           {formError && (
             <p className="font-sans text-xs text-[#FB7185]">{formError}</p>
           )}
