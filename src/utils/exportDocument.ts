@@ -35,6 +35,7 @@ import {
   GDR_THEATER_ACTORS,
 } from '../data/gdrBriefingData';
 import {
+  applyWuhanClearanceFilter,
   WUHAN_ASSESSMENT_SECTIONS,
   WUHAN_BALANCE_METRICS,
   WUHAN_BRIEFING_META,
@@ -361,6 +362,8 @@ export async function exportToDocx(
   const bundle =
     dossierId === 'spacetrek'
       ? applySpacetrekClearanceFilter(rawBundle, accessLevel)
+      : dossierId === 'wuhan'
+      ? applyWuhanClearanceFilter(rawBundle, accessLevel)
       : rawBundle;
   const canReadClassified = accessLevel >= 3;
   const activePosture =
@@ -430,7 +433,12 @@ export async function exportToDocx(
           ['Ngày lập hồ sơ', '09/03/2023 (Kiểm định Nội địa)'],
           ['Cơ sở được thanh tra', 'Viện Nghiên cứu Robot học Quốc gia (Cách Vũ Hán 37 km)'],
           ['Phân loại bảo mật', bundle.meta.classification],
-          ['Hạng mục trọng tâm', 'Exoskeleton, Armed Exosuit, Pin Niobium (hậu LTO), Dự án KAN-SEN'],
+          [
+            'Hạng mục trọng tâm',
+            canReadClassified
+              ? 'Exoskeleton, Armed Exosuit, Pin Niobium (hậu LTO), Dự án KAN-SEN'
+              : 'Exoskeleton, Armed Exosuit, Pin Niobium (hậu LTO), Dự án KAN-SEN [REDACTED · CẤP 3+]',
+          ],
         ]
       : dossierId === 'gdr'
       ? [
@@ -1235,6 +1243,8 @@ export function buildMarkdownText(
   const bundle =
     dossierId === 'spacetrek'
       ? applySpacetrekClearanceFilter(rawBundle, accessLevel)
+      : dossierId === 'wuhan'
+      ? applyWuhanClearanceFilter(rawBundle, accessLevel)
       : rawBundle;
   const canReadClassified = accessLevel >= 3;
   const activePosture =

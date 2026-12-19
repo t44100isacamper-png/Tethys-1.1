@@ -5,6 +5,10 @@ import {
   StrategicPosture,
 } from './briefingData';
 import { MapActor } from '../components/StrategicMap';
+import type { DossierBundle } from '../services/dossierStore';
+
+export const REDACTED_KANSEN_TOKEN = '[████████ · REDACTED · YÊU CẦU QUYỀN CẤP 3+]';
+export const REDACTED_KANSEN_BAR = '████████████████████████████████';
 
 export const WUHAN_FACILITY_IMAGE = '/assets/aistudio/IMG_0015_03adeff8.webp';
 export const WUHAN_KANSEN_IMAGE = '/assets/aistudio/image_14a9847e.png';
@@ -369,3 +373,154 @@ export const WUHAN_STRATEGIC_POSTURES: StrategicPosture[] = [
       'Niêm phong nguyên mẫu KAN-SEN tại hầm B2, chuyển toàn bộ nhân lực về Phân ban Vật liệu Năng lượng và Giáp Tăng cường Bộ binh.',
   },
 ];
+
+export function redactKansenDetailText(text: string, accessLevel: number): string {
+  if (accessLevel >= 3) return text;
+  return text
+    .replace(/\s*\(Khung Cơ khí Hạng nặng Mang Hỏa lực Xe tăng\)/gi, '')
+    .replace(/\s*\(Khung Cơ khí Xe tăng\)/gi, '')
+    .replace(/\s*\(Khung Xe tăng\)/gi, '')
+    .replace(/Kinetic Armored Neural-Synchronized Exoskeletal Nexus/gi, REDACTED_KANSEN_TOKEN)
+    .replace(/vi mạch 1\.4nm–1nm(?: tích hợp)?/gi, REDACTED_KANSEN_TOKEN)
+    .replace(/dòng vi mạch 1\.4nm–1nm bằng quang khắc tia X/gi, REDACTED_KANSEN_TOKEN)
+    .replace(/chip thử nghiệm 1\.4nm–1nm(?:\s*\(quang khắc tia X[^)]*\))?/gi, REDACTED_KANSEN_TOKEN)
+    .replace(/Chip Tia X 1\.4?(?:–|-)?1nm/gi, REDACTED_KANSEN_TOKEN)
+    .replace(/các tổ hợp quang khắc tia X/gi, `các tổ hợp ${REDACTED_KANSEN_TOKEN}`)
+    .replace(/hầm (?:ngầm |thử nghiệm )?B2/gi, REDACTED_KANSEN_TOKEN)
+    .replace(/tổ hợp đặc nhiệm hầm B2/gi, REDACTED_KANSEN_TOKEN)
+    .replace(/phân đội (?:đột kích |tinh nhuệ )?12–24 tổ hợp(?: tinh nhuệ)?/gi, REDACTED_KANSEN_TOKEN)
+    .replace(/quy mô 12–24 tổ hợp tinh nhuệ/gi, `quy mô ${REDACTED_KANSEN_TOKEN}`)
+    .replace(/lô 100 tổ hợp KAN-SEN/gi, `Dự án KAN-SEN (${REDACTED_KANSEN_TOKEN})`)
+    .replace(/tổ hợp KAN-SEN/gi, `Dự án KAN-SEN (${REDACTED_KANSEN_TOKEN})`)
+    .replace(/nguyên mẫu KAN-SEN/gi, `Dự án KAN-SEN (${REDACTED_KANSEN_TOKEN})`)
+    .replace(/bí mật cấu trúc KAN-SEN/gi, `thông tin Dự án KAN-SEN (${REDACTED_KANSEN_TOKEN})`)
+    .replace(/dự án hình thái người tốn kém/gi, REDACTED_KANSEN_TOKEN)
+    .replace(/Tinh nhuệ hóa KAN-SEN/gi, `Dự án KAN-SEN (${REDACTED_KANSEN_TOKEN})`)
+    .replace(/Thúc ép Ra mắt KAN-SEN Sớm/gi, `Dự án KAN-SEN (${REDACTED_KANSEN_TOKEN})`)
+    .replace(/Đóng băng KAN-SEN/gi, `Dự án KAN-SEN (${REDACTED_KANSEN_TOKEN})`)
+    .replace(/Đóng băng vô thời hạn dự án KAN-SEN/gi, `Dự án KAN-SEN: ${REDACTED_KANSEN_TOKEN}`)
+    .replace(/Tạm đình chỉ hoàn toàn dự án KAN-SEN/gi, `Dự án KAN-SEN: ${REDACTED_KANSEN_TOKEN}`);
+}
+
+export function applyWuhanClearanceFilter<T extends DossierBundle>(
+  dossier: T,
+  accessLevel: number
+): T {
+  if (accessLevel >= 3) return dossier;
+  const clean = (value: string) => redactKansenDetailText(value, accessLevel);
+
+  return {
+    ...dossier,
+    meta: {
+      ...dossier.meta,
+      title: clean(dossier.meta.title),
+      leadDeck: clean(dossier.meta.leadDeck),
+    },
+    actors: dossier.actors.map((actor) => {
+      if (actor.id === 'kan-sen' || /KAN-SEN/i.test(actor.name)) {
+        return {
+          ...actor,
+          name: 'Dự án KAN-SEN',
+          shortName: 'Dự án KAN-SEN',
+          bloc: REDACTED_KANSEN_TOKEN,
+          alignment: REDACTED_KANSEN_BAR,
+          riskIndex: 0,
+          summary: `${REDACTED_KANSEN_BAR} ${REDACTED_KANSEN_BAR}`,
+          keySignals: [
+            REDACTED_KANSEN_TOKEN,
+            REDACTED_KANSEN_BAR,
+            REDACTED_KANSEN_BAR,
+          ],
+          imperialLeverage: `${REDACTED_KANSEN_BAR} · ${REDACTED_KANSEN_TOKEN}`,
+        };
+      }
+      return {
+        ...actor,
+        summary: clean(actor.summary),
+        keySignals: actor.keySignals.map(clean),
+        imperialLeverage: clean(actor.imperialLeverage),
+      };
+    }),
+    assessments: dossier.assessments.map((sec) => {
+      if (sec.index === '03' || /KAN-SEN/i.test(sec.title)) {
+        return {
+          ...sec,
+          title: 'Dự án KAN-SEN',
+          subtitle: REDACTED_KANSEN_TOKEN,
+          leadParagraph: `${REDACTED_KANSEN_BAR} ${REDACTED_KANSEN_BAR}`,
+          points: sec.points.map(() => ({
+            heading: '████████████████████████',
+            detail: `${REDACTED_KANSEN_BAR} ${REDACTED_KANSEN_BAR}`,
+            evidence: REDACTED_KANSEN_TOKEN,
+          })),
+        };
+      }
+      return {
+        ...sec,
+        title: clean(sec.title),
+        subtitle: clean(sec.subtitle),
+        leadParagraph: clean(sec.leadParagraph),
+        points: sec.points.map((pt) => ({
+          ...pt,
+          heading: clean(pt.heading),
+          detail: clean(pt.detail),
+          evidence: clean(pt.evidence),
+        })),
+      };
+    }),
+    balance: dossier.balance.map((row) => {
+      if (/KAN-SEN/i.test(row.actor)) {
+        return {
+          actor: 'Dự án KAN-SEN',
+          posture: '████████████████',
+          militaryIndex: '██████',
+          economicLeverage: '████████████████',
+          thawProbability: '████████████',
+          priority: REDACTED_KANSEN_TOKEN,
+        };
+      }
+      return {
+        ...row,
+        actor: clean(row.actor),
+        posture: clean(row.posture),
+        militaryIndex: clean(row.militaryIndex),
+        economicLeverage: clean(row.economicLeverage),
+        thawProbability: clean(row.thawProbability),
+        priority: clean(row.priority),
+      };
+    }),
+    recommendations: dossier.recommendations.map((rec) => {
+      if (rec.id === 'wh-rec-3' || rec.code === 'CN-03') {
+        return {
+          ...rec,
+          title: 'Dự án KAN-SEN',
+          target: REDACTED_KANSEN_TOKEN,
+          objective: `${REDACTED_KANSEN_BAR} ${REDACTED_KANSEN_BAR}`,
+          execution: rec.execution.map(() => REDACTED_KANSEN_BAR),
+          riskTradeoff: REDACTED_KANSEN_TOKEN,
+        };
+      }
+      return {
+        ...rec,
+        title: clean(rec.title),
+        target: clean(rec.target),
+        objective: clean(rec.objective),
+        execution: rec.execution.map(clean),
+        riskTradeoff: clean(rec.riskTradeoff),
+      };
+    }),
+    postures: dossier.postures.map((posture) => ({
+      ...posture,
+      name: clean(posture.name),
+      tagline: clean(posture.tagline),
+      description: clean(posture.description),
+      projectedOutcome: {
+        japanRetention: clean(posture.projectedOutcome.japanRetention),
+        dprkRetention: clean(posture.projectedOutcome.dprkRetention),
+        encirclementRisk: clean(posture.projectedOutcome.encirclementRisk),
+        domesticCost: clean(posture.projectedOutcome.domesticCost),
+      },
+      directiveSummary: clean(posture.directiveSummary),
+    })),
+  };
+}

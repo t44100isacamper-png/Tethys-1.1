@@ -29,6 +29,7 @@ import { BlackShoresInspector } from './components/BlackShoresInspector';
 import { SpacetrekInspector } from './components/SpacetrekInspector';
 import { CustomDossierPillarsPanel } from './components/CustomDossierPillarsPanel';
 import { applySpacetrekClearanceFilter } from './data/spacetrekData';
+import { applyWuhanClearanceFilter } from './data/wuhanBriefingData';
 import { CyberpunkAudioDeck } from './components/CyberpunkAudioDeck';
 import { WeatherTelemetryWidget } from './components/WeatherTelemetryWidget';
 import {
@@ -186,13 +187,15 @@ export default function App() {
   const totalVisibleCode = String(visibleDossiers.length).padStart(2, '0');
   const rawBundle = activeDossierEntry ?? BUILT_IN_DOSSIERS[3];
   const accessLevel = session?.level ?? 1;
-  const bundle = useMemo(
-    () =>
-      effectiveDossierId === 'spacetrek'
-        ? applySpacetrekClearanceFilter(rawBundle, accessLevel)
-        : rawBundle,
-    [effectiveDossierId, rawBundle, accessLevel]
-  );
+  const bundle = useMemo(() => {
+    if (effectiveDossierId === 'spacetrek') {
+      return applySpacetrekClearanceFilter(rawBundle, accessLevel);
+    }
+    if (effectiveDossierId === 'wuhan') {
+      return applyWuhanClearanceFilter(rawBundle, accessLevel);
+    }
+    return rawBundle;
+  }, [effectiveDossierId, rawBundle, accessLevel]);
   const isActivePrivy = bundle.minLevel === 4;
 
   // Keep selectedActorId valid whenever switching dossiers or receiving live Firestore edits
@@ -1221,13 +1224,15 @@ export default function App() {
               </div>
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
-                  Dự án KAN-SEN (Khung Xe tăng)
+                  {accessLevel < 3 ? 'Dự án KAN-SEN' : 'Dự án KAN-SEN (Khung Xe tăng)'}
                 </p>
                 <p className="font-mono text-lg font-semibold tabular-nums text-[#FB7185] mt-1.5">
-                  TRL 4–5 · Chip Tia X 1.4–1nm
+                  {accessLevel < 3 ? '████████ · [REDACTED]' : 'TRL 4–5 · Chip Tia X 1.4–1nm'}
                 </p>
                 <p className="font-sans text-xs text-slate-400 mt-1.5">
-                  Hỏa lực xe tăng hạng nặng · Chờ pin &amp; tản nhiệt
+                  {accessLevel < 3
+                    ? '████████████████████ · Yêu cầu Cấp 3+'
+                    : 'Hỏa lực xe tăng hạng nặng · Chờ pin & tản nhiệt'}
                 </p>
               </div>
             </div>
@@ -1468,6 +1473,7 @@ export default function App() {
               programs={bundle.actors}
               selectedId={selectedActorId}
               onSelect={setSelectedActorId}
+              accessLevel={session.level}
             />
           ) : effectiveDossierId === 'gdr' || effectiveDossierId === 'asia' ? (
             <StrategicMap
@@ -1486,7 +1492,9 @@ export default function App() {
         </section>
 
         {/* Dedicated Top Secret Section for KAN-SEN Prototype Imagery */}
-        {effectiveDossierId === 'wuhan' && <KansenClassifiedSection />}
+        {effectiveDossierId === 'wuhan' && (
+          <KansenClassifiedSection accessLevel={session.level} />
+        )}
 
         {/* Long-form Intelligence Assessment Sections */}
         <section

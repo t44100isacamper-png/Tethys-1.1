@@ -166,7 +166,7 @@ export const BUILT_IN_DOSSIERS: ManagedDossier[] = [
   {
     id: 'wuhan',
     addedOrder: 3,
-    minLevel: 3,
+    minLevel: 2,
     isCustom: false,
     isPublished: true,
     catalogTitle: 'Viện Robot Vũ Hán (09/03/2023)',
