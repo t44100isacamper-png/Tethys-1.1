@@ -67,6 +67,18 @@ import {
   SHADOW_PROTOCOL_LAYERS,
   UNDERGROUND_SUBSECTORS,
 } from '../data/blackShoresData';
+import {
+  applySpacetrekClearanceFilter,
+  SPACETREK_ASSESSMENTS,
+  SPACETREK_BALANCE_METRICS,
+  SPACETREK_ENDOWMENT_TRUSTS,
+  SPACETREK_FIELD_SITES,
+  SPACETREK_META,
+  SPACETREK_PILLARS,
+  SPACETREK_POSTURES,
+  SPACETREK_RECOMMENDATIONS,
+  SPACETREK_UNDERCURRENTS,
+} from '../data/spacetrekData';
 import { MapActor } from '../components/StrategicMap';
 
 import type { ManagedDossier } from '../services/dossierStore';
@@ -96,6 +108,17 @@ export function getDossierBundle(dossierOrId: DossierId | ManagedDossier): Dossi
     };
   }
   const dossierId = dossierOrId;
+  if (dossierId === 'spacetrek') {
+    return {
+      meta: SPACETREK_META,
+      actors: SPACETREK_PILLARS,
+      assessments: SPACETREK_ASSESSMENTS,
+      balance: SPACETREK_BALANCE_METRICS,
+      recommendations: SPACETREK_RECOMMENDATIONS,
+      postures: SPACETREK_POSTURES,
+      fileBase: 'Amethyst_GIS_Ho_So_06_Tham_Khong_Lien_Hiep_Spacetrek_Collective',
+    };
+  }
   if (dossierId === 'blackshores') {
     return {
       meta: BLACK_SHORES_META,
@@ -330,10 +353,16 @@ function makeCalloutBox(label: string, body: string): Table {
 
 export async function exportToDocx(
   dossierOrId: DossierId | ManagedDossier,
-  selectedPostureId: StrategicPosture['id']
+  selectedPostureId: StrategicPosture['id'],
+  accessLevel = 1
 ): Promise<void> {
   const dossierId = typeof dossierOrId === 'string' ? dossierOrId : dossierOrId.id;
-  const bundle = getDossierBundle(dossierOrId);
+  const rawBundle = getDossierBundle(dossierOrId);
+  const bundle =
+    dossierId === 'spacetrek'
+      ? applySpacetrekClearanceFilter(rawBundle, accessLevel)
+      : rawBundle;
+  const canReadClassified = accessLevel >= 3;
   const activePosture =
     bundle.postures.find((p) => p.id === selectedPostureId) ?? bundle.postures[0];
 
@@ -370,7 +399,21 @@ export async function exportToDocx(
 
   // Metadata Table
   const metaRows =
-    dossierId === 'blackshores'
+    dossierId === 'spacetrek'
+      ? [
+          ['Tổ chức & Hiến chương', 'Thâm Không Liên Hiệp (Spacetrek Collective) · Ký 14/10/1970 (Bảo trợ UNESCO)'],
+          ['Các nước sáng lập', 'Trung Hoa Đế Quốc, Canada, Úc, Tây Đức cùng các quốc gia đối tác'],
+          ['Chủ tịch đương nhiệm', 'Chase C. Briscoe (Học giả & Nhà ngoại giao khoa học · Canada)'],
+          ['Đại bản doanh đặc khu', "Thành phố Học thuật Tây An (Xi'an Academic City) · Bán tự trị · Chân dãy Tần Lĩnh"],
+          ['Hai trụ cột cộng sinh', 'Viện Nghiên cứu Thâm Không (Siêu dự án 20–50 năm) ↔ Học viện Tinh Cự (1974)'],
+          [
+            'Phân cấp truy xuất bản in',
+            canReadClassified
+              ? `Cấp ${accessLevel} · Hiển thị đầy đủ phụ lục đối chiếu mạch ngầm`
+              : `Cấp ${accessLevel} · Hồ sơ Công khai (Một số đầu mối nhạy cảm đã được che mật [REDACTED])`,
+          ],
+        ]
+      : dossierId === 'blackshores'
       ? [
           ['Hệ thống lập báo cáo', `${bundle.meta.codename} (-An Imperial General Intelligence System-)`],
           ['Ngày lập hồ sơ', '[██/██/████ · REDACTED] (Bản lưu trữ niêm phong)'],
@@ -696,17 +739,117 @@ export async function exportToDocx(
     );
   }
 
+  if (dossierId === 'spacetrek') {
+    children.push(
+      makeSectionKicker('Phụ lục Tổ chức · Quỹ Ủy thác Đa phương, 3 Địa điểm Thực địa & Mạch ngầm Đương đại'),
+      makeHeading1('Nền tảng Tài chính Đa phương (1970), Hạ tầng Đặc khu Tây An & 3 Mạch ngầm Chiến lược'),
+      makeHeading2('1. Bốn (4) Quỹ Ủy thác & Nguồn Tài trợ Sáng lập'),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            tableHeader: true,
+            children: ['STT', 'Định chế Tài trợ / Quỹ Ủy thác', 'Trạng thái Hiện tại', 'Vai trò & Giám sát'].map(
+              (h) =>
+                new TableCell({
+                  shading: { type: ShadingType.CLEAR, fill: COLORS.warmBg },
+                  margins: { top: 80, bottom: 80, left: 90, right: 90 },
+                  borders: {
+                    top: { style: BorderStyle.SINGLE, size: 6, color: COLORS.ink },
+                    bottom: { style: BorderStyle.SINGLE, size: 6, color: COLORS.ink },
+                    left: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                    right: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                  },
+                  children: [
+                    new Paragraph({
+                      children: [
+                        new TextRun({ text: h, font: FONT_SANS, size: 18, bold: true, color: COLORS.ink }),
+                      ],
+                    }),
+                  ],
+                })
+            ),
+          }),
+          ...SPACETREK_ENDOWMENT_TRUSTS.map(
+            (trust) =>
+              new TableRow({
+                children: [
+                  trust.index,
+                  trust.name,
+                  trust.originStatus,
+                  `${trust.role} ${trust.governanceNote}`,
+                ].map(
+                  (val, idx) =>
+                    new TableCell({
+                      margins: { top: 70, bottom: 70, left: 90, right: 90 },
+                      borders: {
+                        top: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                        bottom: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                        left: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                        right: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border },
+                      },
+                      children: [
+                        new Paragraph({
+                          children: [
+                            new TextRun({
+                              text: val,
+                              font: FONT_SANS,
+                              size: 17,
+                              bold: idx === 0 || idx === 1,
+                              color: idx === 0 ? COLORS.crimson : COLORS.ink,
+                            }),
+                          ],
+                        }),
+                      ],
+                    })
+                ),
+              })
+          ),
+        ],
+      }),
+      makeHeading2('2. Ba (3) Không gian Thực địa Trọng tâm tại Thành phố Học thuật Tây An'),
+      ...SPACETREK_FIELD_SITES.map((site) =>
+        makeBody(
+          `${site.designation} (${site.coordinates}). ${site.caption} ${site.specs
+            .map((s) => `${s.label}: ${s.value}`)
+            .join(' · ')}.`,
+          {
+            boldPrefix: `${site.name}: `,
+            after: 80,
+          }
+        )
+      ),
+      makeHeading2(
+        canReadClassified
+          ? '3. Ba (3) Mạch ngầm Đương đại · Bản Giải mật Đối chiếu (Cấp 3–4)'
+          : '3. Ba (3) Mạch ngầm Đương đại · Bản Công khai (Cấp 1–2 · Phần nhạy cảm [REDACTED])'
+      ),
+      ...SPACETREK_UNDERCURRENTS.map((item) =>
+        makeCalloutBox(
+          `${item.code} · ${item.title} (${item.severity})`,
+          `${canReadClassified ? item.classifiedSummary : item.publicSummary}\nChỉ dấu theo dõi: ${
+            canReadClassified ? item.classifiedSignal : item.publicSignal
+          }`
+        )
+      )
+    );
+  }
+
   // Phần I: Đánh giá
   children.push(
     makeSectionKicker(
-      dossierId === 'blackshores'
+      dossierId === 'spacetrek'
+        ? 'Phần I · Phân tích Hiến chương 1970, Đặc khu Tây An, Hai Trụ cột & Mạch ngầm Đương đại'
+        : dossierId === 'blackshores'
         ? 'Phần I · Phân tích Địa lý, Sử liệu, Kiến thiết Hai Tầng & Giao thức Bóng Tối'
         : dossierId === 'public'
         ? 'Phần I · Phân tích Hồ sơ Công khai Quốc gia'
         : 'Phần I · Đánh giá Tình hình Hiện tại'
     ),
     makeHeading1(
-      dossierId === 'blackshores'
+      dossierId === 'spacetrek'
+        ? 'Thâm Không Liên Hiệp (Spacetrek Collective): Con Đường Thứ Ba, TP Học thuật Tây An & Kỷ nguyên Briscoe'
+        : dossierId === 'blackshores'
         ? 'Đặc khu Mật Hắc Hải Ngạn (黑海岸): Stormy Seas 180 Hải lý & Tổ hợp Ngầm Tây Caroline'
         : dossierId === 'public'
         ? 'Ngũ Viện Minh Đình, Kinh tế 49,26T PPP (Gini 27,6 · HDI 0,894) & Kho Vàng 4.161+ Tấn'
@@ -744,11 +887,13 @@ export async function exportToDocx(
     }
   }
 
-  // Phần II: Hồ sơ Chủ thể / Hạng mục R&D / Trụ cột Công khai / Trụ cột Hắc Hải Ngạn
+  // Phần II: Hồ sơ Chủ thể / Hạng mục R&D / Trụ cột Công khai / Trụ cột Hắc Hải Ngạn / Thâm Không Liên Hiệp
   children.push(
     makeHairlineDivider(),
     makeSectionKicker(
-      dossierId === 'blackshores'
+      dossierId === 'spacetrek'
+        ? 'Phần II · Năm Trụ cột Định chế Thâm Không Liên Hiệp'
+        : dossierId === 'blackshores'
         ? 'Phần II · Năm Trụ cột Phân tích Đặc khu Hắc Hải Ngạn'
         : dossierId === 'public'
         ? 'Phần II · Năm Trụ cột Thông tin Công khai Quốc gia'
@@ -757,7 +902,9 @@ export async function exportToDocx(
         : 'Phần II · Hồ sơ Chủ thể Địa chính trị'
     ),
     makeHeading1(
-      dossierId === 'blackshores'
+      dossierId === 'spacetrek'
+        ? 'Chi tiết Hiến chương 1970, TP Học thuật Tây An, Viện Thâm Không, Học viện Tinh Cự & Kỷ nguyên Briscoe'
+        : dossierId === 'blackshores'
         ? 'Chi tiết Địa lý Stormy Seas, Lịch sử 1698–1965, Tổ hợp Hai Tầng & Phòng vệ 4 Lớp'
         : dossierId === 'public'
         ? 'Chi tiết Định chế, Nhân khẩu, Kinh tế và Bản vị Vàng Hoàng Long Tệ'
@@ -788,7 +935,9 @@ export async function exportToDocx(
     }
     children.push(
       makeCalloutBox(
-        dossierId === 'blackshores'
+        dossierId === 'spacetrek'
+          ? 'Tác động Chiến lược & Vị thế với Trung Hoa Đế Quốc'
+          : dossierId === 'blackshores'
           ? 'Giá trị Chiến lược cho Trung Hoa Đế Quốc'
           : dossierId === 'public'
           ? 'Ý nghĩa Hiến định & Vị thế Quốc tế'
@@ -803,7 +952,16 @@ export async function exportToDocx(
 
   // Phần III: Bảng Cân đối
   const tableHeaders =
-    dossierId === 'blackshores'
+    dossierId === 'spacetrek'
+      ? [
+          'Hạng mục Liên Hiệp',
+          'Hiện trạng Định chế',
+          'Quy mô / Tầm nhìn',
+          'Nguồn lực & Đòn bẩy',
+          'Biến số / Mạch ngầm',
+          'Định hướng Điều phối',
+        ]
+      : dossierId === 'blackshores'
       ? [
           'Hạng mục Đặc khu',
           'Thông số / Tọa độ',
@@ -843,7 +1001,9 @@ export async function exportToDocx(
     makeHairlineDivider(),
     makeSectionKicker('Phần III · Bảng Tổng hợp Tương quan'),
     makeHeading1(
-      dossierId === 'blackshores'
+      dossierId === 'spacetrek'
+        ? 'Bảng Đối chiếu Năng lực, Quỹ Ủy thác & Mạch ngầm Thâm Không Liên Hiệp (1970–2023)'
+        : dossierId === 'blackshores'
         ? 'Bảng Kiểm toán Địa vật lý, Kiến thiết Hai Tầng & Giao thức Bóng Tối [REDACTED]'
         : dossierId === 'public'
         ? 'Bảng Tổng hợp Chỉ số Công khai Trung Hoa Đế quốc (Chinese Empire)'
@@ -929,7 +1089,9 @@ export async function exportToDocx(
     makeHairlineDivider(),
     makeSectionKicker('Phần IV · Khuyến cáo Hành động Cần thiết'),
     makeHeading1(
-      dossierId === 'blackshores'
+      dossierId === 'spacetrek'
+        ? 'Khuyến cáo Bảo toàn Tính Trung lập Tây An, Giữ Chân Nhân tài Tinh Cự & Điều phối Kỷ nguyên Briscoe'
+        : dossierId === 'blackshores'
         ? 'Khuyến cáo Bảo toàn Vỏ bọc 1952, Tối ưu Giao thức Bóng Tối & Hạ tầng Ngầm U-01..U-04'
         : dossierId === 'public'
         ? 'Khuyến cáo Điều phối Ngũ Viện, Đệm Vàng +15% & Nâng HDI Vượt 0,910'
@@ -1021,7 +1183,9 @@ export async function exportToDocx(
                 children: [
                   new TextRun({
                     text:
-                      dossierId === 'blackshores'
+                      dossierId === 'spacetrek'
+                        ? `AMETHYST GIS  ·  ${bundle.meta.documentRef}  ·  THÂM KHÔNG LIÊN HIỆP (SPACETREK COLLECTIVE)`
+                        : dossierId === 'blackshores'
                         ? `AMETHYST GIS  ·  ${bundle.meta.documentRef}  ·  HẮC HẢI NGẠN (黑海岸)`
                         : dossierId === 'public'
                         ? `AMETHYST GIS  ·  ${bundle.meta.documentRef}  ·  MINH ĐÌNH · CHINESE EMPIRE`
@@ -1063,10 +1227,16 @@ export async function exportToDocx(
 
 export function buildMarkdownText(
   dossierOrId: DossierId | ManagedDossier,
-  selectedPostureId: StrategicPosture['id']
+  selectedPostureId: StrategicPosture['id'],
+  accessLevel = 1
 ): string {
   const dossierId = typeof dossierOrId === 'string' ? dossierOrId : dossierOrId.id;
-  const bundle = getDossierBundle(dossierOrId);
+  const rawBundle = getDossierBundle(dossierOrId);
+  const bundle =
+    dossierId === 'spacetrek'
+      ? applySpacetrekClearanceFilter(rawBundle, accessLevel)
+      : rawBundle;
+  const canReadClassified = accessLevel >= 3;
   const activePosture =
     bundle.postures.find((p) => p.id === selectedPostureId) ?? bundle.postures[0];
 
@@ -1077,7 +1247,37 @@ export function buildMarkdownText(
     `> **Hồ sơ:** \`${bundle.meta.documentRef}\` · **Cơ quan:** ${bundle.meta.authority} · **Bối cảnh:** ${bundle.meta.periodCovered}`,
     `> **Phân loại:** ${bundle.meta.classification}`,
     '',
-    ...(dossierId === 'blackshores'
+    ...(dossierId === 'spacetrek'
+      ? [
+          '## Phụ lục Tổ chức: Quỹ Ủy thác Đa phương (1970), 3 Địa điểm Thực địa Tây An & Mạch ngầm Đương đại',
+          '',
+          '### 1. Bốn (4) Quỹ Ủy thác & Nguồn Tài trợ Sáng lập',
+          '',
+          '| STT | Định chế / Quỹ Ủy thác | Trạng thái Hiện tại | Vai trò & Giám sát |',
+          '| :--- | :--- | :--- | :--- |',
+          ...SPACETREK_ENDOWMENT_TRUSTS.map(
+            (t) => `| **${t.index}** | **${t.name}** | ${t.originStatus} | ${t.role} ${t.governanceNote} |`
+          ),
+          '',
+          '### 2. Ba (3) Không gian Thực địa Trọng tâm tại Thành phố Học thuật Tây An',
+          '',
+          ...SPACETREK_FIELD_SITES.map(
+            (site) =>
+              `- **${site.name}** (*${site.designation} · ${site.coordinates}*): ${site.caption}`
+          ),
+          '',
+          canReadClassified
+            ? '### 3. Ba (3) Mạch ngầm Đương đại (Bản Giải mật Đối chiếu Cấp 3–4)'
+            : '### 3. Ba (3) Mạch ngầm Đương đại (Bản Công khai Cấp 1–2 · Phần nhạy cảm [REDACTED])',
+          '',
+          ...SPACETREK_UNDERCURRENTS.flatMap((u) => [
+            `- **${u.code} · ${u.title}** (*${u.severity}*)`,
+            `  - ${canReadClassified ? u.classifiedSummary : u.publicSummary}`,
+            `  - *Chỉ dấu:* ${canReadClassified ? u.classifiedSignal : u.publicSignal}`,
+          ]),
+          '',
+        ]
+      : dossierId === 'blackshores'
       ? [
           '## Phụ lục Tối mật: Giao thức Bóng Tối 4 Lớp, 4 Phân khu Ngầm & Nhật ký Sự cố [REDACTED]',
           '',
@@ -1163,7 +1363,9 @@ export function buildMarkdownText(
   }
 
   const part2Title =
-    dossierId === 'blackshores'
+    dossierId === 'spacetrek'
+      ? '## Phần II. Năm Trụ cột Định chế Thâm Không Liên Hiệp'
+      : dossierId === 'blackshores'
       ? '## Phần II. Năm Trụ cột Phân tích Đặc khu Hắc Hải Ngạn'
       : dossierId === 'public'
       ? '## Phần II. Năm Trụ cột Thông tin Công khai Quốc gia'
@@ -1186,7 +1388,9 @@ export function buildMarkdownText(
     lines.push(
       '',
       `> **${
-        dossierId === 'blackshores'
+        dossierId === 'spacetrek'
+          ? 'Tác động Chiến lược & Vị thế với Trung Hoa Đế Quốc'
+          : dossierId === 'blackshores'
           ? 'Giá trị Chiến lược cho Trung Hoa Đế Quốc'
           : dossierId === 'public'
           ? 'Ý nghĩa Hiến định & Vị thế Quốc tế'
@@ -1197,7 +1401,9 @@ export function buildMarkdownText(
   }
 
   const mdTableHeader =
-    dossierId === 'blackshores'
+    dossierId === 'spacetrek'
+      ? '| Hạng mục Liên Hiệp | Hiện trạng Định chế | Quy mô / Tầm nhìn | Nguồn lực & Đòn bẩy | Biến số / Mạch ngầm | Định hướng Điều phối |'
+      : dossierId === 'blackshores'
       ? '| Hạng mục Đặc khu | Thông số / Tọa độ | Phạm vi / Cấu trúc | Cơ chế Vận hành | Trạng thái / Rủi ro | Ưu tiên Bảo mật |'
       : dossierId === 'public'
       ? '| Hạng mục Công khai | Thông số Chính thức | Chỉ số Quy đổi / Chuẩn hóa | Giá trị Cốt lõi | Trạng thái / Biến số | Định hướng Công báo |'
@@ -1261,10 +1467,11 @@ export function buildMarkdownText(
 
 export function exportToMarkdown(
   dossierOrId: DossierId | ManagedDossier,
-  selectedPostureId: StrategicPosture['id']
+  selectedPostureId: StrategicPosture['id'],
+  accessLevel = 1
 ): void {
   const bundle = getDossierBundle(dossierOrId);
-  const text = buildMarkdownText(dossierOrId, selectedPostureId);
+  const text = buildMarkdownText(dossierOrId, selectedPostureId, accessLevel);
   const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
   triggerDownload(blob, `${bundle.fileBase}.md`);
 }

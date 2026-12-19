@@ -26,7 +26,9 @@ import { FacilityInspector } from './components/FacilityInspector';
 import { KansenClassifiedSection } from './components/KansenClassifiedSection';
 import { PublicProfilePanel } from './components/PublicProfilePanel';
 import { BlackShoresInspector } from './components/BlackShoresInspector';
+import { SpacetrekInspector } from './components/SpacetrekInspector';
 import { CustomDossierPillarsPanel } from './components/CustomDossierPillarsPanel';
+import { applySpacetrekClearanceFilter } from './data/spacetrekData';
 import { CyberpunkAudioDeck } from './components/CyberpunkAudioDeck';
 import { WeatherTelemetryWidget } from './components/WeatherTelemetryWidget';
 import {
@@ -53,6 +55,9 @@ import {
 } from './services/dossierStore';
 
 function getDefaultActorForDossier(dossier: ManagedDossier): string {
+  if (dossier.id === 'spacetrek' && dossier.actors.some((a) => a.id === 'charter-1970')) {
+    return 'charter-1970';
+  }
   if (dossier.id === 'blackshores' && dossier.actors.some((a) => a.id === 'stormy-seas')) {
     return 'stormy-seas';
   }
@@ -179,7 +184,15 @@ export default function App() {
 
   const effectiveDossierId: DossierId = activeDossierEntry?.id ?? 'public';
   const totalVisibleCode = String(visibleDossiers.length).padStart(2, '0');
-  const bundle = activeDossierEntry ?? BUILT_IN_DOSSIERS[3];
+  const rawBundle = activeDossierEntry ?? BUILT_IN_DOSSIERS[3];
+  const accessLevel = session?.level ?? 1;
+  const bundle = useMemo(
+    () =>
+      effectiveDossierId === 'spacetrek'
+        ? applySpacetrekClearanceFilter(rawBundle, accessLevel)
+        : rawBundle,
+    [effectiveDossierId, rawBundle, accessLevel]
+  );
   const isActivePrivy = bundle.minLevel === 4;
 
   // Keep selectedActorId valid whenever switching dossiers or receiving live Firestore edits
@@ -259,7 +272,7 @@ export default function App() {
   const handleOpenCreateNew = () => {
     if (!session?.canEdit) return;
     setIsMenuOpen(false);
-    const maxOrder = allDossiers.reduce((max, item) => Math.max(max, item.addedOrder), 5);
+    const maxOrder = allDossiers.reduce((max, item) => Math.max(max, item.addedOrder), 6);
     const blank = createBlankCustomDossierTemplate(maxOrder + 1, 2);
     setEditorState({ dossier: blank, isCreatingNew: true });
   };
@@ -279,7 +292,7 @@ export default function App() {
 
   const handleCopyReport = async () => {
     try {
-      const text = buildMarkdownText(bundle, selectedPostureId);
+      const text = buildMarkdownText(bundle, selectedPostureId, accessLevel);
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
@@ -292,14 +305,14 @@ export default function App() {
     if (exportingDocx) return;
     setExportingDocx(true);
     try {
-      await exportToDocx(bundle, selectedPostureId);
+      await exportToDocx(bundle, selectedPostureId, accessLevel);
     } finally {
       setExportingDocx(false);
     }
   };
 
   const handleDownloadMarkdown = () => {
-    exportToMarkdown(bundle, selectedPostureId);
+    exportToMarkdown(bundle, selectedPostureId, accessLevel);
   };
 
   const handlePrint = () => {
@@ -613,7 +626,9 @@ export default function App() {
                     onClick={() => setIsMenuOpen(false)}
                     className="px-3 py-2 border border-[#2D3340] bg-[#1A1D24] text-slate-200 hover:border-[#A855F7] hover:bg-[#232733] hover:text-slate-50 transition-colors"
                   >
-                    {effectiveDossierId === 'blackshores'
+                    {effectiveDossierId === 'spacetrek'
+                      ? 'Đặc khu Tây An & 2 Trụ cột'
+                      : effectiveDossierId === 'blackshores'
                       ? 'Sơ đồ 2 Tầng & Bóng Tối'
                       : effectiveDossierId === 'public'
                       ? 'Niên giám công khai'
@@ -849,6 +864,8 @@ export default function App() {
               >
                 {isActivePrivy
                   ? 'Thông số Hồ sơ Privy · Hoàng gia'
+                  : effectiveDossierId === 'spacetrek'
+                  ? 'Thông số Hồ sơ Công khai Quốc tế'
                   : effectiveDossierId === 'blackshores'
                   ? 'Thông số Hồ sơ Tối mật Đặc khu'
                   : effectiveDossierId === 'public'
@@ -858,17 +875,25 @@ export default function App() {
               <dl className="divide-y divide-[#1E2638] font-sans text-sm">
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {effectiveDossierId === 'public' ? 'Quốc hiệu & Quốc khánh' : 'Hệ thống phân tích'}
+                    {effectiveDossierId === 'spacetrek'
+                      ? 'Tổ chức & Hiến chương'
+                      : effectiveDossierId === 'public'
+                      ? 'Quốc hiệu & Quốc khánh'
+                      : 'Hệ thống phân tích'}
                   </dt>
                   <dd className="font-medium text-slate-100 text-right text-xs sm:text-sm">
-                    {effectiveDossierId === 'public'
+                    {effectiveDossierId === 'spacetrek'
+                      ? 'Thâm Không Liên Hiệp · 14/10/1970'
+                      : effectiveDossierId === 'public'
                       ? 'Trung Hoa Đế quốc · 10/10/1911'
                       : 'Amethyst General Intelligence System'}
                   </dd>
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {effectiveDossierId === 'blackshores'
+                    {effectiveDossierId === 'spacetrek'
+                      ? 'Chủ tịch & Bảo trợ'
+                      : effectiveDossierId === 'blackshores'
                       ? 'Ngày lập hồ sơ'
                       : effectiveDossierId === 'public'
                       ? 'Hoàng đế & Thể chế'
@@ -885,7 +910,9 @@ export default function App() {
                         : 'text-slate-100'
                     }`}
                   >
-                    {effectiveDossierId === 'blackshores'
+                    {effectiveDossierId === 'spacetrek'
+                      ? 'Chase C. Briscoe (Canada) · UNESCO'
+                      : effectiveDossierId === 'blackshores'
                       ? '[██/██/████ · REDACTED]'
                       : effectiveDossierId === 'public'
                       ? 'Trần Chiêu Khiên (Nữ) · Quân chủ lập hiến'
@@ -898,6 +925,8 @@ export default function App() {
                   <dt className="text-slate-400 text-xs">
                     {isActivePrivy
                       ? 'Phân cấp truy cập'
+                      : effectiveDossierId === 'spacetrek'
+                      ? 'Đại bản doanh Đặc khu'
                       : effectiveDossierId === 'blackshores'
                       ? 'Tọa độ & Vành đai'
                       : effectiveDossierId === 'public'
@@ -915,6 +944,8 @@ export default function App() {
                   >
                     {isActivePrivy
                       ? 'Cấp 4 · PRIVY (Khóa cứng Firebase)'
+                      : effectiveDossierId === 'spacetrek'
+                      ? 'TP Học thuật Tây An (Bán tự trị · 90+ nước)'
                       : effectiveDossierId === 'blackshores'
                       ? 'Tây Caroline · Stormy Seas 180 nm'
                       : effectiveDossierId === 'public'
@@ -930,7 +961,9 @@ export default function App() {
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {effectiveDossierId === 'blackshores'
+                    {effectiveDossierId === 'spacetrek'
+                      ? 'Hai Trụ cột Cộng sinh'
+                      : effectiveDossierId === 'blackshores'
                       ? 'Mạng lưới bảo mật'
                       : effectiveDossierId === 'public'
                       ? 'Tiền tệ & Dự trữ'
@@ -941,7 +974,9 @@ export default function App() {
                       : 'Biên tập & Đồng bộ'}
                   </dt>
                   <dd className="font-medium text-slate-100 text-right text-xs sm:text-sm">
-                    {effectiveDossierId === 'blackshores'
+                    {effectiveDossierId === 'spacetrek'
+                      ? 'Viện Thâm Không ↔ Học viện Tinh Cự (1974)'
+                      : effectiveDossierId === 'blackshores'
                       ? 'Giao thức Bóng Tối 4 Lớp'
                       : effectiveDossierId === 'public'
                       ? 'Hoàng Long Tệ · 4.161+ tấn vàng (IMF)'
@@ -1008,7 +1043,54 @@ export default function App() {
           </div>
 
           {/* 4-Column Full-Width Key Diagnostic Telemetry Strip */}
-          {effectiveDossierId === 'blackshores' ? (
+          {effectiveDossierId === 'spacetrek' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">
+                  Hiến chương &amp; Bảo trợ
+                </p>
+                <p className="font-mono text-lg font-semibold tabular-nums text-slate-50 mt-1.5">
+                  14/10/1970 · UNESCO
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  Trung Hoa, Canada, Úc, Tây Đức · Con Đường Thứ Ba
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">
+                  Đặc khu Bán tự trị
+                </p>
+                <p className="font-display text-lg font-semibold text-[#22D3EE] mt-1.5">
+                  TP Học thuật Tây An
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  Chân dãy Tần Lĩnh · Luật riêng · Học giả &gt;90 nước
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">
+                  Hai Trụ cột Cộng sinh
+                </p>
+                <p className="font-display text-lg font-semibold text-slate-50 mt-1.5">
+                  Viện Thâm Không ↔ Tinh Cự
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  Siêu dự án 20–50 năm · Đại học hàng đầu (1974–2023)
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">
+                  Chủ tịch &amp; Quỹ Ủy thác
+                </p>
+                <p className="font-display text-lg font-semibold text-[#C084FC] mt-1.5">
+                  Chase C. Briscoe
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  Học giả Canada · 4 Quỹ đa phương độc lập vận hành
+                </p>
+              </div>
+            </div>
+          ) : effectiveDossierId === 'blackshores' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
@@ -1293,7 +1375,9 @@ export default function App() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="font-mono text-xs text-[#C084FC]">
-                {effectiveDossierId === 'blackshores'
+                {effectiveDossierId === 'spacetrek'
+                  ? 'Hồ sơ Tổ chức, Trụ sở Tây An (3 Địa điểm Thực địa) & Quỹ Ủy thác Đa phương'
+                  : effectiveDossierId === 'blackshores'
                   ? 'Mặt cắt Địa chất Hai Tầng, Radar 180 Hải lý & Giao thức Bóng Tối 4 Lớp'
                   : effectiveDossierId === 'public'
                   ? 'Niên giám Quốc gia, Cơ cấu Ngũ Viện 15 Bộ & Kho Vàng IMF'
@@ -1304,7 +1388,9 @@ export default function App() {
                   : 'Hồ sơ Chủ thể & Trụ cột Phân tích'}
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1">
-                {effectiveDossierId === 'blackshores'
+                {effectiveDossierId === 'spacetrek'
+                  ? 'Thâm Không Liên Hiệp (Spacetrek Collective): Đặc khu Tây An, Viện Thâm Không & Học viện Tinh Cự'
+                  : effectiveDossierId === 'blackshores'
                   ? 'Đặc khu Mật Hắc Hải Ngạn (黑海岸): Archipelago, Underground Region & Stormy Seas'
                   : effectiveDossierId === 'public'
                   ? 'Thông tin Công khai Trung Hoa Đế quốc (Chinese Empire)'
@@ -1324,7 +1410,9 @@ export default function App() {
                 className="flex flex-wrap items-center gap-1 p-1 border tinted-glass-deep rounded-xs"
                 role="tablist"
                 aria-label={
-                  effectiveDossierId === 'blackshores'
+                  effectiveDossierId === 'spacetrek'
+                    ? 'Chọn trụ cột hồ sơ Thâm Không Liên Hiệp'
+                    : effectiveDossierId === 'blackshores'
                     ? 'Chọn trụ cột đặc khu Hắc Hải Ngạn'
                     : effectiveDossierId === 'public'
                     ? 'Chọn trụ cột thông tin công khai'
@@ -1356,7 +1444,14 @@ export default function App() {
             )}
           </div>
 
-          {effectiveDossierId === 'blackshores' ? (
+          {effectiveDossierId === 'spacetrek' ? (
+            <SpacetrekInspector
+              pillars={bundle.actors}
+              selectedId={selectedActorId}
+              onSelect={setSelectedActorId}
+              accessLevel={session.level}
+            />
+          ) : effectiveDossierId === 'blackshores' ? (
             <BlackShoresInspector
               pillars={bundle.actors}
               selectedId={selectedActorId}
@@ -1403,7 +1498,9 @@ export default function App() {
               Phần I · Đánh giá Tình hình Hiện tại
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1 text-balance">
-              {effectiveDossierId === 'blackshores'
+              {effectiveDossierId === 'spacetrek'
+                ? 'Thâm Không Liên Hiệp (Spacetrek Collective): Con Đường Thứ Ba, Hai Trụ cột & Mạch ngầm Đương đại'
+                : effectiveDossierId === 'blackshores'
                 ? 'Hắc Hải Ngạn (黑海岸): Stormy Seas 180 Hải lý, Lịch sử 1698–1965 & Phòng vệ 4 Lớp'
                 : effectiveDossierId === 'public'
                 ? 'Hồ sơ Công khai: Ngũ Viện Minh Đình, Kinh tế 49,26T PPP & Kho Vàng 4.161+ Tấn'
@@ -1464,7 +1561,9 @@ export default function App() {
           <div className="pt-8 border-t border-[#242D42] space-y-4">
             <div>
               <h3 className="font-display text-xl font-semibold text-slate-50">
-                {effectiveDossierId === 'blackshores'
+                {effectiveDossierId === 'spacetrek'
+                  ? 'Bảng Đối chiếu Năng lực, Quỹ Ủy thác & Mạch ngầm Thâm Không Liên Hiệp (1970–2023)'
+                  : effectiveDossierId === 'blackshores'
                   ? 'Bảng Kiểm toán Địa vật lý, Tổ hợp Hai Tầng & Giao thức Bóng Tối [REDACTED]'
                   : effectiveDossierId === 'public'
                   ? 'Bảng Tổng hợp Chỉ số Công khai Quốc gia Trung Hoa Đế quốc'
@@ -1473,7 +1572,9 @@ export default function App() {
                   : 'Bảng Cân đối Tương quan Lực lượng & Xu hướng Chuyển dịch'}
               </h3>
               <p className="font-sans text-xs text-slate-400 mt-1">
-                {effectiveDossierId === 'blackshores'
+                {effectiveDossierId === 'spacetrek'
+                  ? 'Hồ sơ Công khai Cấp 1+ · Hiến chương 14/10/1970 · Bảo trợ UNESCO · Thành phố Học thuật Tây An'
+                  : effectiveDossierId === 'blackshores'
                   ? 'Hồ sơ Niêm phong Bộ An ninh Đế Quốc · Ngày lập [██/██/████ · REDACTED] · Tọa độ Tây Caroline'
                   : effectiveDossierId === 'public'
                   ? 'Niên giám Công khai Chính thức Minh Đình · CST (UTC+8) · +86 · ISO CN · .cn / .中国 / .中國 / .hk'
@@ -1489,7 +1590,16 @@ export default function App() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-white/12 tinted-glass-deep font-sans text-xs font-semibold text-slate-300">
-                    {effectiveDossierId === 'blackshores' ? (
+                    {effectiveDossierId === 'spacetrek' ? (
+                      <>
+                        <th className="py-3 px-4">Hạng mục Liên Hiệp</th>
+                        <th className="py-3 px-4">Hiện trạng Định chế</th>
+                        <th className="py-3 px-4">Quy mô / Tầm nhìn</th>
+                        <th className="py-3 px-4">Nguồn lực &amp; Đòn bẩy</th>
+                        <th className="py-3 px-4">Biến số / Mạch ngầm</th>
+                        <th className="py-3 px-4">Định hướng Điều phối</th>
+                      </>
+                    ) : effectiveDossierId === 'blackshores' ? (
                       <>
                         <th className="py-3 px-4">Hạng mục Đặc khu</th>
                         <th className="py-3 px-4">Thông số / Tọa độ</th>
@@ -1564,7 +1674,9 @@ export default function App() {
                 Phần II · Khuyến cáo Hành động Cần thiết
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1">
-                {effectiveDossierId === 'blackshores'
+                {effectiveDossierId === 'spacetrek'
+                  ? 'Khuyến cáo Bảo toàn Tính Trung lập Tây An, Giữ Chân Nhân tài Tinh Cự & Điều phối Kỷ nguyên Briscoe'
+                  : effectiveDossierId === 'blackshores'
                   ? 'Khuyến cáo Bảo toàn Vỏ bọc 1952, Tối ưu Giao thức Bóng Tối & Hạ tầng Ngầm U-01..U-04'
                   : effectiveDossierId === 'public'
                   ? 'Khuyến cáo Điều phối Ngũ Viện, Đệm Vàng +15% & Nâng HDI Vượt 0,910'
@@ -1667,7 +1779,9 @@ export default function App() {
                   Mô phỏng Quyết sách Ngự lâm
                 </p>
                 <h3 className="font-display text-2xl font-semibold text-slate-50 mt-1">
-                  {effectiveDossierId === 'blackshores'
+                  {effectiveDossierId === 'spacetrek'
+                    ? 'So sánh Ba Phương án Điều phối Quan hệ Trung Hoa Đế Quốc – Thâm Không Liên Hiệp'
+                    : effectiveDossierId === 'blackshores'
                     ? 'So sánh Ba Phương án Bảo mật & Vận hành Đặc khu Hắc Hải Ngạn'
                     : effectiveDossierId === 'public'
                     ? 'So sánh Ba Phương án Quản trị Ngũ Viện & Điều hành Kho Vàng 4.161+ Tấn'
@@ -1723,7 +1837,9 @@ export default function App() {
                     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
                       <div className="border tinted-glass-deep p-3.5">
                         <dt className="font-sans text-xs text-slate-400">
-                          {effectiveDossierId === 'blackshores'
+                          {effectiveDossierId === 'spacetrek'
+                            ? 'Uy tín Quốc tế & Quỹ Đa phương'
+                            : effectiveDossierId === 'blackshores'
                             ? 'Độ Kín Bí mật & An ninh Vành đai'
                             : effectiveDossierId === 'public'
                             ? 'Chỉ số Phát triển & Bình đẳng'
@@ -1741,7 +1857,9 @@ export default function App() {
                       </div>
                       <div className="border tinted-glass-deep p-3.5">
                         <dt className="font-sans text-xs text-slate-400">
-                          {effectiveDossierId === 'blackshores'
+                          {effectiveDossierId === 'spacetrek'
+                            ? 'Giữ chân Nhân tài & Hợp tác Viện – Học viện'
+                            : effectiveDossierId === 'blackshores'
                             ? 'Tự chủ Năng lượng & Hậu cần Ngầm'
                             : effectiveDossierId === 'public'
                             ? 'Bản vị 28.100 CN¥ & Kho Vàng'
@@ -1759,7 +1877,9 @@ export default function App() {
                       </div>
                       <div className="border tinted-glass-deep p-3.5">
                         <dt className="font-sans text-xs text-slate-400">
-                          {effectiveDossierId === 'blackshores'
+                          {effectiveDossierId === 'spacetrek'
+                            ? 'Rủi ro Chảy máu Chất xám / Chính trị hóa'
+                            : effectiveDossierId === 'blackshores'
                             ? 'Nguy cơ Bị Lộ / Soi chiếu Ngoại quốc'
                             : 'Nguy cơ Cô lập / Vòng vây QTCS'}
                         </dt>
@@ -1769,7 +1889,9 @@ export default function App() {
                       </div>
                       <div className="border tinted-glass-deep p-3.5">
                         <dt className="font-sans text-xs text-slate-400">
-                          {effectiveDossierId === 'blackshores'
+                          {effectiveDossierId === 'spacetrek'
+                            ? 'Chi phí Đồng tài trợ & Bảo đảm Tự chủ'
+                            : effectiveDossierId === 'blackshores'
                             ? 'Chi phí Vận hành & Ổn định Nhân sự'
                             : 'Chi phí & Ma sát Nội trị'}
                         </dt>
@@ -1824,6 +1946,8 @@ export default function App() {
           <span>
             {isActivePrivy
               ? 'Hồ sơ Privy Hoàng gia · Chỉ Cấp 4 Empress · Khóa cứng biệt lập trên Firebase'
+              : effectiveDossierId === 'spacetrek'
+              ? 'Hồ sơ Công khai Quốc tế · Thâm Không Liên Hiệp (Spacetrek Collective) · Hiến chương 14/10/1970 · TP Học thuật Tây An'
               : effectiveDossierId === 'blackshores'
               ? 'Hồ sơ Tối mật Bộ An ninh Đế Quốc · Đặc khu Hắc Hải Ngạn (黑海岸) · Giao thức Bóng Tối Cấp 4 · [REDACTED]'
               : effectiveDossierId === 'public'

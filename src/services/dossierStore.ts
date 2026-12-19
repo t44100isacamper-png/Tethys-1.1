@@ -63,9 +63,23 @@ import {
   BLACK_SHORES_POSTURES,
   BLACK_SHORES_RECOMMENDATIONS,
 } from '../data/blackShoresData';
+import {
+  SPACETREK_ASSESSMENTS,
+  SPACETREK_BALANCE_METRICS,
+  SPACETREK_META,
+  SPACETREK_PILLARS,
+  SPACETREK_POSTURES,
+  SPACETREK_RECOMMENDATIONS,
+} from '../data/spacetrekData';
 import type { MapActor } from '../components/StrategicMap';
 
-export type BuiltInDossierId = 'asia' | 'gdr' | 'wuhan' | 'public' | 'blackshores';
+export type BuiltInDossierId =
+  | 'asia'
+  | 'gdr'
+  | 'wuhan'
+  | 'public'
+  | 'blackshores'
+  | 'spacetrek';
 
 export interface DossierMeta {
   documentRef: string;
@@ -108,13 +122,14 @@ export const BUILT_IN_DOSSIER_IDS: BuiltInDossierId[] = [
   'wuhan',
   'public',
   'blackshores',
+  'spacetrek',
 ];
 
 export function isBuiltInDossierId(id: string): id is BuiltInDossierId {
   return (BUILT_IN_DOSSIER_IDS as string[]).includes(id);
 }
 
-// Chronological order of addition to the archive (earliest = 1, latest = 5)
+// Chronological order of addition to the archive (earliest = 1, latest = 6)
 export const BUILT_IN_DOSSIERS: ManagedDossier[] = [
   {
     id: 'asia',
@@ -195,6 +210,22 @@ export const BUILT_IN_DOSSIERS: ManagedDossier[] = [
     balance: BLACK_SHORES_BALANCE_METRICS,
     recommendations: BLACK_SHORES_RECOMMENDATIONS,
     postures: BLACK_SHORES_POSTURES,
+  },
+  {
+    id: 'spacetrek',
+    addedOrder: 6,
+    minLevel: 1,
+    isCustom: false,
+    isPublished: true,
+    catalogTitle: 'Thâm Không Liên Hiệp (Spacetrek)',
+    catalogSubtitle: 'TP Học thuật Tây An · Viện Thâm Không & Học viện Tinh Cự · Chase C. Briscoe',
+    fileBase: 'Amethyst_GIS_Ho_So_06_Tham_Khong_Lien_Hiep_Spacetrek_Collective',
+    meta: { ...SPACETREK_META },
+    actors: SPACETREK_PILLARS,
+    assessments: SPACETREK_ASSESSMENTS,
+    balance: SPACETREK_BALANCE_METRICS,
+    recommendations: SPACETREK_RECOMMENDATIONS,
+    postures: SPACETREK_POSTURES,
   },
 ];
 
