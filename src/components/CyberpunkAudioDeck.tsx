@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play,
   Pause,
@@ -16,15 +16,27 @@ import {
   X,
   ExternalLink,
   Upload,
+  Cloud,
+  LogIn,
+  ShieldCheck,
 } from 'lucide-react';
+import { signInWithPopup, type User } from 'firebase/auth';
+import { auth, BOOTSTRAP_ADMIN_EMAIL, googleProvider } from '../firebase';
+import {
+  deletePlaylistTrackFromCloud,
+  publishPlaylistTrackToCloud,
+  subscribeSharedPlaylistTracks,
+} from '../services/playlistStore';
 
 export type SoundtrackKind = 'hybrid' | 'audio' | 'local' | 'youtube' | 'spotify';
 export type SpotifyEntityType = 'track' | 'album' | 'playlist';
+export type SoundtrackScope = 'default' | 'cloud' | 'local';
 type ActiveEngine = 'html5' | 'youtube' | 'spotify';
 
 export interface SoundtrackItem {
   id: string;
   kind: SoundtrackKind;
+  scope: SoundtrackScope;
   audioUrl?: string;
   youtubeId?: string;
   spotifyUri?: string;
@@ -32,7 +44,16 @@ export interface SoundtrackItem {
   title: string;
   subtitle: string;
   sourceUrl?: string;
+  addedByLabel?: string;
   isDefault?: boolean;
+}
+
+export interface CyberpunkAudioDeckProps {
+  isEmpress?: boolean;
+  accountLabel?: string;
+  firebaseUser?: User | null;
+  isCloudAdmin?: boolean;
+  onSyncNotice?: (message: string) => void;
 }
 
 type LoopMode = 'all' | 'one' | 'off';
@@ -128,6 +149,7 @@ const DEFAULT_SOUNDTRACKS: SoundtrackItem[] = [
   {
     id: 'default-01',
     kind: 'hybrid',
+    scope: 'default',
     audioUrl: '/audio/track1.mp3',
     youtubeId: 'kzAZ7T_MMSI',
     title: 'A Long, Long Winter',
@@ -138,6 +160,7 @@ const DEFAULT_SOUNDTRACKS: SoundtrackItem[] = [
   {
     id: 'default-02',
     kind: 'hybrid',
+    scope: 'default',
     audioUrl: '/audio/track2.mp3',
     youtubeId: 'uOkrze-EcvQ',
     title: 'Lake Where Causality Halts',
@@ -313,17 +336,17 @@ function formatTime(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function loadSavedTracks(): SoundtrackItem[] {
+function loadSavedLocalTracks(): SoundtrackItem[] {
   try {
     const raw = localStorage.getItem(STORAGE_TRACKS_KEY);
-    if (!raw) return DEFAULT_SOUNDTRACKS;
+    if (!raw) return [];
     const custom = JSON.parse(raw) as Partial<SoundtrackItem>[];
-    if (!Array.isArray(custom)) return DEFAULT_SOUNDTRACKS;
+    if (!Array.isArray(custom)) return [];
 
     const validCustom: SoundtrackItem[] = [];
     for (const item of custom) {
       if (!item || !item.id || !item.title) continue;
-      if (item.kind === 'local') continue; // Blob URLs do not survive reloads
+      if (item.kind === 'local' || item.scope === 'cloud' || item.isDefault) continue;
 
       if (
         item.kind === 'spotify' &&
@@ -337,6 +360,7 @@ function loadSavedTracks(): SoundtrackItem[] {
         validCustom.push({
           id: item.id,
           kind: 'spotify',
+          scope: 'local',
           spotifyUri: item.spotifyUri,
           spotifyType: sType,
           title: item.title,
@@ -355,6 +379,7 @@ function loadSavedTracks(): SoundtrackItem[] {
         validCustom.push({
           id: item.id,
           kind: 'audio',
+          scope: 'local',
           audioUrl: item.audioUrl,
           title: item.title,
           subtitle: item.subtitle || 'Audio URL · HTML5',
@@ -372,6 +397,7 @@ function loadSavedTracks(): SoundtrackItem[] {
         validCustom.push({
           id: item.id,
           kind: 'youtube',
+          scope: 'local',
           youtubeId: item.youtubeId,
           title: item.title,
           subtitle: item.subtitle || 'YouTube · Soundtrack tự thêm',
@@ -381,9 +407,9 @@ function loadSavedTracks(): SoundtrackItem[] {
       }
     }
 
-    return [...DEFAULT_SOUNDTRACKS, ...validCustom];
+    return validCustom;
   } catch {
-    return DEFAULT_SOUNDTRACKS;
+    return [];
   }
 }
 
@@ -406,10 +432,24 @@ function loadSavedPrefs(): { volume: number; loopMode: LoopMode } {
   }
 }
 
-export const CyberpunkAudioDeck: React.FC = () => {
+function getTrackDedupeKey(track: SoundtrackItem): string {
+  if (track.kind === 'spotify' && track.spotifyUri) return `sp:${track.spotifyUri}`;
+  if (track.kind === 'youtube' && track.youtubeId) return `yt:${track.youtubeId}`;
+  if (track.kind === 'audio' && track.audioUrl) return `au:${track.audioUrl}`;
+  return `id:${track.id}`;
+}
+
+export const CyberpunkAudioDeck: React.FC<CyberpunkAudioDeckProps> = ({
+  isEmpress = false,
+  accountLabel,
+  firebaseUser = null,
+  isCloudAdmin = false,
+  onSyncNotice,
+}) => {
   const initialPrefs = loadSavedPrefs();
-  const [playlist, setPlaylist] = useState<SoundtrackItem[]>(() => loadSavedTracks());
-  const [currentIndex, setCurrentIndex] = useState<number>(0);
+  const [cloudTracks, setCloudTracks] = useState<SoundtrackItem[]>([]);
+  const [localTracks, setLocalTracks] = useState<SoundtrackItem[]>(() => loadSavedLocalTracks());
+  const [activeTrackId, setActiveTrackId] = useState<string>(DEFAULT_SOUNDTRACKS[0].id);
   const [status, setStatus] = useState<PlaybackStatus>('idle');
   const [activeEngine, setActiveEngine] = useState<ActiveEngine>('html5');
   const [currentTime, setCurrentTime] = useState<number>(0);
@@ -420,10 +460,14 @@ export const CyberpunkAudioDeck: React.FC = () => {
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Add-track form state
+  // Empress cloud sync controls & add-track form state
+  const [syncToCloudMode, setSyncToCloudMode] = useState<boolean>(true);
+  const [authBusy, setAuthBusy] = useState<boolean>(false);
+  const [deletingTrackId, setDeletingTrackId] = useState<string | null>(null);
   const [urlInput, setUrlInput] = useState<string>('');
   const [titleInput, setTitleInput] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [formInfo, setFormInfo] = useState<string | null>(null);
   const [isAddingTrack, setIsAddingTrack] = useState<boolean>(false);
 
   const deckContainerRef = useRef<HTMLDivElement | null>(null);
@@ -454,6 +498,41 @@ export const CyberpunkAudioDeck: React.FC = () => {
   const autoPlayWantedRef = useRef<boolean>(false);
   const mp3FailedIdsRef = useRef<Set<string>>(new Set());
   const localObjectUrlsRef = useRef<Set<string>>(new Set());
+  const pendingAutoPlayIdRef = useRef<string | null>(null);
+
+  // Real-time Firestore subscription: broadcasts Empress shared tracks to every login & device
+  useEffect(() => {
+    const unsubscribe = subscribeSharedPlaylistTracks((items) => {
+      const mapped: SoundtrackItem[] = items.map((item) => ({
+        id: item.id,
+        kind: item.kind,
+        scope: 'cloud',
+        audioUrl: item.audioUrl,
+        youtubeId: item.youtubeId,
+        spotifyUri: item.spotifyUri,
+        spotifyType: item.spotifyType,
+        title: item.title,
+        subtitle: item.subtitle,
+        sourceUrl: item.sourceUrl,
+        addedByLabel: item.addedByLabel,
+        isDefault: false,
+      }));
+      setCloudTracks(mapped);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Deterministic 3-tier playlist merge: [2 Fixed Defaults] + [Empress Cloud Tracks] + [Local Device Tracks]
+  const playlist = useMemo<SoundtrackItem[]>(() => {
+    const cloudKeys = new Set(cloudTracks.map(getTrackDedupeKey));
+    const dedupedLocal = localTracks.filter((item) => !cloudKeys.has(getTrackDedupeKey(item)));
+    return [...DEFAULT_SOUNDTRACKS, ...cloudTracks, ...dedupedLocal];
+  }, [cloudTracks, localTracks]);
+
+  const currentIndex = useMemo(() => {
+    const idx = playlist.findIndex((item) => item.id === activeTrackId);
+    return idx >= 0 ? idx : 0;
+  }, [playlist, activeTrackId]);
 
   // Synced refs for callbacks (prevents stale closures across 3 engines)
   const playlistRef = useRef<SoundtrackItem[]>(playlist);
@@ -462,6 +541,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
   const volumeRef = useRef<number>(volume);
   const isMutedRef = useRef<boolean>(isMuted);
   const activeEngineRef = useRef<ActiveEngine>(activeEngine);
+  const statusRef = useRef<PlaybackStatus>(status);
 
   playlistRef.current = playlist;
   currentIndexRef.current = currentIndex;
@@ -469,18 +549,21 @@ export const CyberpunkAudioDeck: React.FC = () => {
   volumeRef.current = volume;
   isMutedRef.current = isMuted;
   activeEngineRef.current = activeEngine;
+  statusRef.current = status;
 
   const activeTrack = playlist[currentIndex] ?? playlist[0];
 
-  // Persist custom URL tracks (MP3 URL, Spotify, YouTube; exclude default & session-only local files)
+  // Persist local device URL tracks only (never persist defaults, cloud tracks, or session-only blob files)
   useEffect(() => {
     try {
-      const persistable = playlist.filter((t) => !t.isDefault && t.kind !== 'local');
+      const persistable = localTracks.filter(
+        (t) => t.scope === 'local' && !t.isDefault && t.kind !== 'local'
+      );
       localStorage.setItem(STORAGE_TRACKS_KEY, JSON.stringify(persistable));
     } catch {
       // Ignore storage quota errors
     }
-  }, [playlist]);
+  }, [localTracks]);
 
   // Persist volume & loop mode
   useEffect(() => {
@@ -941,7 +1024,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
       const bounded = ((nextIdx % list.length) + list.length) % list.length;
       const targetTrack = list[bounded];
 
-      setCurrentIndex(bounded);
+      setActiveTrackId(targetTrack.id);
       currentIndexRef.current = bounded;
       setCurrentTime(0);
       setDuration(0);
@@ -972,6 +1055,29 @@ export const CyberpunkAudioDeck: React.FC = () => {
   );
 
   playTrackAtIndexRef.current = switchToTrack;
+
+  // Keep active playback stable when remote Empress updates arrive, and auto-play newly published tracks
+  useEffect(() => {
+    const pendingId = pendingAutoPlayIdRef.current;
+    if (pendingId) {
+      const pendingIdx = playlist.findIndex((item) => item.id === pendingId);
+      if (pendingIdx >= 0) {
+        pendingAutoPlayIdRef.current = null;
+        switchToTrack(pendingIdx, true);
+        return;
+      }
+    }
+
+    const stillExists = playlist.some((item) => item.id === activeTrackId);
+    if (!stillExists && playlist.length > 0) {
+      const wasActive = statusRef.current === 'playing' || statusRef.current === 'loading';
+      if (wasActive) {
+        switchToTrack(0, true);
+      } else {
+        setActiveTrackId(playlist[0].id);
+      }
+    }
+  }, [playlist, activeTrackId, switchToTrack]);
 
   // Poll YouTube playback progress while playing via YouTube engine
   useEffect(() => {
@@ -1163,14 +1269,66 @@ export const CyberpunkAudioDeck: React.FC = () => {
     setLoopMode((prev) => (prev === 'all' ? 'one' : prev === 'one' ? 'off' : 'all'));
   };
 
+  const handleGoogleConnect = async () => {
+    setFormError(null);
+    setFormInfo(null);
+    setAuthBusy(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      onSyncNotice?.('Đã kết nối tài khoản Google quản trị Empress.');
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? `Không thể kết nối Google: ${err.message}`
+          : 'Không thể kết nối tài khoản Google.'
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
   const handleAddTrack = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setFormInfo(null);
     const raw = urlInput.trim();
     if (!raw) {
       setFormError('Hãy dán link Spotify, link MP3/âm thanh trực tiếp hoặc link YouTube.');
       return;
     }
+
+    const shouldPublishCloud = Boolean(isEmpress && syncToCloudMode);
+    if (shouldPublishCloud) {
+      if (!firebaseUser) {
+        setFormError(
+          'Hãy nhấn "Kết nối Google" ở khung Đồng bộ Cấp 4 ngay phía trên, hoặc chuyển sang "Chỉ máy này".'
+        );
+        return;
+      }
+      if (!isCloudAdmin) {
+        setFormError(
+          `Tài khoản Google (${firebaseUser.email ?? 'không rõ'}) chưa có quyền Empress. Hãy đăng nhập bằng ${BOOTSTRAP_ADMIN_EMAIL}.`
+        );
+        return;
+      }
+    }
+
+    const publisherLabel = accountLabel ? `${accountLabel} · Empress` : 'arisialaurel0 · Empress';
+
+    const appendLocalAndPlay = (newItem: SoundtrackItem) => {
+      const nextLocal = [...localTracks, newItem];
+      const cloudKeys = new Set(cloudTracks.map(getTrackDedupeKey));
+      const dedupedLocal = nextLocal.filter((item) => !cloudKeys.has(getTrackDedupeKey(item)));
+      const nextFull = [...DEFAULT_SOUNDTRACKS, ...cloudTracks, ...dedupedLocal];
+      const nextIdx = nextFull.findIndex((item) => item.id === newItem.id);
+      setLocalTracks(nextLocal);
+      playlistRef.current = nextFull;
+      setUrlInput('');
+      setTitleInput('');
+      if (nextIdx >= 0) {
+        switchToTrack(nextIdx, true);
+      }
+    };
 
     // 1. Detect Spotify track / album / playlist link or URI
     const spotifyParsed = parseSpotifyInput(raw);
@@ -1181,47 +1339,74 @@ export const CyberpunkAudioDeck: React.FC = () => {
       }
 
       setIsAddingTrack(true);
-      let resolvedTitle = titleInput.trim();
-      const typeLabel = formatSpotifyTypeLabel(spotifyParsed.type);
-      const resolvedSubtitle = `Spotify · ${typeLabel}`;
+      try {
+        let resolvedTitle = titleInput.trim();
+        const typeLabel = formatSpotifyTypeLabel(spotifyParsed.type);
+        const resolvedSubtitle = `Spotify · ${typeLabel}`;
 
-      if (!resolvedTitle) {
-        try {
-          const res = await fetch(
-            `https://open.spotify.com/oembed?url=${encodeURIComponent(spotifyParsed.webUrl)}`
-          );
-          if (res.ok) {
-            const data = (await res.json()) as { title?: string };
-            if (data.title) resolvedTitle = data.title;
+        if (!resolvedTitle) {
+          try {
+            const res = await fetch(
+              `https://open.spotify.com/oembed?url=${encodeURIComponent(spotifyParsed.webUrl)}`
+            );
+            if (res.ok) {
+              const data = (await res.json()) as { title?: string };
+              if (data.title) resolvedTitle = data.title;
+            }
+          } catch {
+            // Fallback if oEmbed fails
           }
-        } catch {
-          // Fallback if oEmbed fails
         }
+
+        if (!resolvedTitle) {
+          resolvedTitle = `Spotify ${typeLabel} #${String(playlist.length + 1).padStart(2, '0')}`;
+        }
+
+        const candidateId = `sp_${spotifyParsed.type}_${spotifyParsed.id}_${Date.now()}`;
+
+        if (shouldPublishCloud) {
+          const savedId = await publishPlaylistTrackToCloud(
+            {
+              id: candidateId,
+              kind: 'spotify',
+              spotifyUri: spotifyParsed.uri,
+              spotifyType: spotifyParsed.type,
+              title: resolvedTitle,
+              subtitle: resolvedSubtitle,
+              sourceUrl: spotifyParsed.webUrl,
+            },
+            publisherLabel
+          );
+          pendingAutoPlayIdRef.current = savedId;
+          setUrlInput('');
+          setTitleInput('');
+          onSyncNotice?.(`Đã đồng bộ "${resolvedTitle}" tới mọi tài khoản.`);
+          const immediateIdx = playlistRef.current.findIndex((item) => item.id === savedId);
+          if (immediateIdx >= 0) {
+            pendingAutoPlayIdRef.current = null;
+            switchToTrack(immediateIdx, true);
+          }
+          return;
+        }
+
+        appendLocalAndPlay({
+          id: candidateId,
+          kind: 'spotify',
+          scope: 'local',
+          spotifyUri: spotifyParsed.uri,
+          spotifyType: spotifyParsed.type,
+          title: resolvedTitle,
+          subtitle: resolvedSubtitle,
+          sourceUrl: spotifyParsed.webUrl,
+          isDefault: false,
+        });
+      } catch (err) {
+        setFormError(
+          err instanceof Error ? err.message : 'Không thể đồng bộ liên kết Spotify lên máy chủ.'
+        );
+      } finally {
+        setIsAddingTrack(false);
       }
-
-      if (!resolvedTitle) {
-        resolvedTitle = `Spotify ${typeLabel} #${String(playlist.length + 1).padStart(2, '0')}`;
-      }
-
-      const newSpotifyItem: SoundtrackItem = {
-        id: `sp-${spotifyParsed.type}-${spotifyParsed.id}-${Date.now()}`,
-        kind: 'spotify',
-        spotifyUri: spotifyParsed.uri,
-        spotifyType: spotifyParsed.type,
-        title: resolvedTitle,
-        subtitle: resolvedSubtitle,
-        sourceUrl: spotifyParsed.webUrl,
-        isDefault: false,
-      };
-
-      const nextList = [...playlist, newSpotifyItem];
-      const nextIdx = playlist.length;
-      setPlaylist(nextList);
-      playlistRef.current = nextList;
-      setUrlInput('');
-      setTitleInput('');
-      setIsAddingTrack(false);
-      switchToTrack(nextIdx, true);
       return;
     }
 
@@ -1234,48 +1419,74 @@ export const CyberpunkAudioDeck: React.FC = () => {
       }
 
       setIsAddingTrack(true);
-      let resolvedTitle = titleInput.trim();
-      let resolvedSubtitle = 'YouTube · Soundtrack tự thêm';
+      try {
+        let resolvedTitle = titleInput.trim();
+        let resolvedSubtitle = 'YouTube · Soundtrack';
 
-      if (!resolvedTitle) {
-        try {
-          const res = await fetch(
-            `https://www.youtube.com/oembed?url=${encodeURIComponent(
-              `https://www.youtube.com/watch?v=${youtubeId}`
-            )}&format=json`
-          );
-          if (res.ok) {
-            const data = (await res.json()) as { title?: string; author_name?: string };
-            if (data.title) resolvedTitle = data.title;
-            if (data.author_name) resolvedSubtitle = `YouTube · ${data.author_name}`;
+        if (!resolvedTitle) {
+          try {
+            const res = await fetch(
+              `https://www.youtube.com/oembed?url=${encodeURIComponent(
+                `https://www.youtube.com/watch?v=${youtubeId}`
+              )}&format=json`
+            );
+            if (res.ok) {
+              const data = (await res.json()) as { title?: string; author_name?: string };
+              if (data.title) resolvedTitle = data.title;
+              if (data.author_name) resolvedSubtitle = `YouTube · ${data.author_name}`;
+            }
+          } catch {
+            // Fallback if oEmbed is blocked
           }
-        } catch {
-          // Fallback if oEmbed is blocked
         }
+
+        if (!resolvedTitle) {
+          resolvedTitle = `Soundtrack #${String(playlist.length + 1).padStart(2, '0')} (${youtubeId})`;
+        }
+
+        const candidateId = `yt_${youtubeId}_${Date.now()}`;
+
+        if (shouldPublishCloud) {
+          const savedId = await publishPlaylistTrackToCloud(
+            {
+              id: candidateId,
+              kind: 'youtube',
+              youtubeId,
+              title: resolvedTitle,
+              subtitle: resolvedSubtitle,
+              sourceUrl: `https://youtu.be/${youtubeId}`,
+            },
+            publisherLabel
+          );
+          pendingAutoPlayIdRef.current = savedId;
+          setUrlInput('');
+          setTitleInput('');
+          onSyncNotice?.(`Đã đồng bộ "${resolvedTitle}" tới mọi tài khoản.`);
+          const immediateIdx = playlistRef.current.findIndex((item) => item.id === savedId);
+          if (immediateIdx >= 0) {
+            pendingAutoPlayIdRef.current = null;
+            switchToTrack(immediateIdx, true);
+          }
+          return;
+        }
+
+        appendLocalAndPlay({
+          id: candidateId,
+          kind: 'youtube',
+          scope: 'local',
+          youtubeId,
+          title: resolvedTitle,
+          subtitle: resolvedSubtitle,
+          sourceUrl: `https://youtu.be/${youtubeId}`,
+          isDefault: false,
+        });
+      } catch (err) {
+        setFormError(
+          err instanceof Error ? err.message : 'Không thể đồng bộ liên kết YouTube lên máy chủ.'
+        );
+      } finally {
+        setIsAddingTrack(false);
       }
-
-      if (!resolvedTitle) {
-        resolvedTitle = `Soundtrack #${String(playlist.length + 1).padStart(2, '0')} (${youtubeId})`;
-      }
-
-      const newItem: SoundtrackItem = {
-        id: `yt-${youtubeId}-${Date.now()}`,
-        kind: 'youtube',
-        youtubeId,
-        title: resolvedTitle,
-        subtitle: resolvedSubtitle,
-        sourceUrl: `https://youtu.be/${youtubeId}`,
-        isDefault: false,
-      };
-
-      const nextList = [...playlist, newItem];
-      const nextIdx = playlist.length;
-      setPlaylist(nextList);
-      playlistRef.current = nextList;
-      setUrlInput('');
-      setTitleInput('');
-      setIsAddingTrack(false);
-      switchToTrack(nextIdx, true);
       return;
     }
 
@@ -1295,30 +1506,65 @@ export const CyberpunkAudioDeck: React.FC = () => {
 
     const resolvedTitle =
       titleInput.trim() || deriveTitleFromAudioPath(audioUrl, playlist.length + 1);
+    const resolvedSubtitle = audioUrl.startsWith('/')
+      ? `MP3 Cục bộ · ${audioUrl}`
+      : 'Audio URL · HTML5';
+    const candidateId = `audio_${Date.now()}`;
 
-    const newAudioItem: SoundtrackItem = {
-      id: `audio-${Date.now()}`,
+    if (shouldPublishCloud) {
+      setIsAddingTrack(true);
+      try {
+        const savedId = await publishPlaylistTrackToCloud(
+          {
+            id: candidateId,
+            kind: 'audio',
+            audioUrl,
+            title: resolvedTitle,
+            subtitle: resolvedSubtitle,
+            sourceUrl: audioUrl,
+          },
+          publisherLabel
+        );
+        pendingAutoPlayIdRef.current = savedId;
+        setUrlInput('');
+        setTitleInput('');
+        onSyncNotice?.(`Đã đồng bộ "${resolvedTitle}" tới mọi tài khoản.`);
+        const immediateIdx = playlistRef.current.findIndex((item) => item.id === savedId);
+        if (immediateIdx >= 0) {
+          pendingAutoPlayIdRef.current = null;
+          switchToTrack(immediateIdx, true);
+        }
+      } catch (err) {
+        setFormError(
+          err instanceof Error ? err.message : 'Không thể đồng bộ đường dẫn âm thanh lên máy chủ.'
+        );
+      } finally {
+        setIsAddingTrack(false);
+      }
+      return;
+    }
+
+    appendLocalAndPlay({
+      id: candidateId,
       kind: 'audio',
+      scope: 'local',
       audioUrl,
       title: resolvedTitle,
-      subtitle: audioUrl.startsWith('/') ? `MP3 Cục bộ · ${audioUrl}` : 'Audio URL · HTML5',
+      subtitle: resolvedSubtitle,
       sourceUrl: audioUrl,
       isDefault: false,
-    };
-
-    const nextList = [...playlist, newAudioItem];
-    const nextIdx = playlist.length;
-    setPlaylist(nextList);
-    playlistRef.current = nextList;
-    setUrlInput('');
-    setTitleInput('');
-    switchToTrack(nextIdx, true);
+    });
   };
 
   const handleLocalFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
     setFormError(null);
+    setFormInfo(
+      isEmpress && syncToCloudMode
+        ? 'File chọn từ máy chỉ phát cục bộ ở phiên hiện tại. Để đồng bộ mọi tài khoản, hãy dán link Spotify, YouTube hoặc URL âm thanh.'
+        : null
+    );
 
     const addedItems: SoundtrackItem[] = [];
     const baseLen = playlist.length;
@@ -1335,6 +1581,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
       addedItems.push({
         id: `local-${Date.now()}-${offset}`,
         kind: 'local',
+        scope: 'local',
         audioUrl: objectUrl,
         title: cleanTitle,
         subtitle: 'File từ máy · Phiên hiện tại',
@@ -1342,37 +1589,69 @@ export const CyberpunkAudioDeck: React.FC = () => {
       });
     });
 
-    const firstNewIdx = playlist.length;
-    const nextList = [...playlist, ...addedItems];
-    setPlaylist(nextList);
-    playlistRef.current = nextList;
+    const nextLocal = [...localTracks, ...addedItems];
+    const cloudKeys = new Set(cloudTracks.map(getTrackDedupeKey));
+    const dedupedLocal = nextLocal.filter((item) => !cloudKeys.has(getTrackDedupeKey(item)));
+    const nextFull = [...DEFAULT_SOUNDTRACKS, ...cloudTracks, ...dedupedLocal];
+    const firstNewIdx = nextFull.findIndex((item) => item.id === addedItems[0].id);
+
+    setLocalTracks(nextLocal);
+    playlistRef.current = nextFull;
     setTitleInput('');
     e.target.value = '';
-    switchToTrack(firstNewIdx, true);
+    if (firstNewIdx >= 0) {
+      switchToTrack(firstNewIdx, true);
+    }
   };
 
-  const handleRemoveTrack = (id: string, index: number) => {
-    const target = playlist[index];
-    if (!target || target.isDefault) return;
+  const handleRemoveTrack = async (track: SoundtrackItem, index: number) => {
+    if (track.isDefault || track.scope === 'default') return;
+    setFormError(null);
+    setFormInfo(null);
 
-    if (target.kind === 'local' && target.audioUrl) {
+    if (track.scope === 'cloud') {
+      if (!isEmpress) return;
+      if (!firebaseUser || !isCloudAdmin) {
+        setFormError(
+          'Hãy kết nối tài khoản Google quản trị Empress ở khung phía dưới để xóa bài đồng bộ.'
+        );
+        return;
+      }
+
+      setDeletingTrackId(track.id);
       try {
-        URL.revokeObjectURL(target.audioUrl);
-        localObjectUrlsRef.current.delete(target.audioUrl);
+        await deletePlaylistTrackFromCloud(track.id);
+        onSyncNotice?.(`Đã gỡ "${track.title}" khỏi danh sách chung toàn hệ thống.`);
+      } catch (err) {
+        setFormError(
+          err instanceof Error ? err.message : 'Không thể xóa bài đồng bộ trên máy chủ.'
+        );
+      } finally {
+        setDeletingTrackId(null);
+      }
+      return;
+    }
+
+    if (track.kind === 'local' && track.audioUrl) {
+      try {
+        URL.revokeObjectURL(track.audioUrl);
+        localObjectUrlsRef.current.delete(track.audioUrl);
       } catch {
         // Ignore revoke error
       }
     }
 
-    const nextList = playlist.filter((item) => item.id !== id);
-    setPlaylist(nextList);
-    playlistRef.current = nextList;
+    const nextLocal = localTracks.filter((item) => item.id !== track.id);
+    const cloudKeys = new Set(cloudTracks.map(getTrackDedupeKey));
+    const dedupedLocal = nextLocal.filter((item) => !cloudKeys.has(getTrackDedupeKey(item)));
+    const nextFull = [...DEFAULT_SOUNDTRACKS, ...cloudTracks, ...dedupedLocal];
 
-    if (index === currentIndex) {
-      const fallbackIdx = Math.max(0, index - 1);
+    setLocalTracks(nextLocal);
+    playlistRef.current = nextFull;
+
+    if (track.id === activeTrackId) {
+      const fallbackIdx = Math.max(0, Math.min(index - 1, nextFull.length - 1));
       switchToTrack(fallbackIdx, status === 'playing');
-    } else if (index < currentIndex) {
-      setCurrentIndex((prev) => Math.max(0, prev - 1));
     }
   };
 
@@ -1397,6 +1676,13 @@ export const CyberpunkAudioDeck: React.FC = () => {
       : 'HTML5 Audio';
 
   const getTrackSourceMeta = (track: SoundtrackItem): string => {
+    const scopeSuffix =
+      track.scope === 'cloud'
+        ? ' · Đồng bộ Cấp 4'
+        : track.scope === 'local'
+        ? ' · Cục bộ'
+        : '';
+
     if (track.kind === 'hybrid') {
       const usingFallback = mp3FailedIdsRef.current.has(track.id);
       return usingFallback
@@ -1404,12 +1690,12 @@ export const CyberpunkAudioDeck: React.FC = () => {
         : `${track.subtitle} · MP3 ưu tiên (${track.audioUrl})`;
     }
     if (track.kind === 'spotify') {
-      return `${track.subtitle} · Embed IFrame`;
+      return `${track.subtitle} · Embed IFrame${scopeSuffix}`;
     }
     if (track.kind === 'audio' || track.kind === 'local') {
-      return track.subtitle;
+      return `${track.subtitle}${scopeSuffix}`;
     }
-    return `${track.subtitle} · ID: ${track.youtubeId}`;
+    return `${track.subtitle} · ID: ${track.youtubeId}${scopeSuffix}`;
   };
 
   return (
@@ -1700,6 +1986,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
             </p>
             <p className="font-mono text-[11px] text-slate-400 mt-0.5">
               {loopLabel} · {engineStatusLabel}
+              {cloudTracks.length > 0 ? ` · ${cloudTracks.length} bài đồng bộ` : ''}
               {!isSpotifyActive ? ` · Âm lượng ${isMuted ? '0%' : `${volume}%`}` : ''}
             </p>
           </div>
@@ -1766,6 +2053,10 @@ export const CyberpunkAudioDeck: React.FC = () => {
         <ul className="divide-y divide-[#252A36] border border-[#2D3342] bg-[#1A1D24] max-h-52 overflow-y-auto">
           {playlist.map((track, idx) => {
             const isCurrent = idx === currentIndex;
+            const canDelete =
+              track.scope === 'local' || (track.scope === 'cloud' && isEmpress);
+            const isDeletingThis = deletingTrackId === track.id;
+
             return (
               <li
                 key={track.id}
@@ -1786,13 +2077,21 @@ export const CyberpunkAudioDeck: React.FC = () => {
                     {String(idx + 1).padStart(2, '0')}
                   </span>
                   <div className="min-w-0">
-                    <p
-                      className={`font-sans text-xs font-semibold truncate ${
-                        isCurrent ? 'text-[#E9D5FF]' : 'text-slate-200'
-                      }`}
-                    >
-                      {track.title}
-                    </p>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {track.scope === 'cloud' && (
+                        <Cloud
+                          className="w-3 h-3 text-[#22D3EE] shrink-0"
+                          aria-label="Bài đồng bộ Cấp 4"
+                        />
+                      )}
+                      <p
+                        className={`font-sans text-xs font-semibold truncate ${
+                          isCurrent ? 'text-[#E9D5FF]' : 'text-slate-200'
+                        }`}
+                      >
+                        {track.title}
+                      </p>
+                    </div>
                     <p className="font-mono text-[11px] text-slate-400 truncate">
                       {getTrackSourceMeta(track)}
                     </p>
@@ -1812,15 +2111,28 @@ export const CyberpunkAudioDeck: React.FC = () => {
                       <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                     </a>
                   )}
-                  {!track.isDefault && (
+                  {canDelete && (
                     <button
                       type="button"
-                      onClick={() => handleRemoveTrack(track.id, idx)}
-                      aria-label={`Xóa ${track.title}`}
-                      title="Xóa bài tự thêm"
-                      className="p-1.5 text-slate-400 hover:text-[#FB7185] transition-colors cursor-pointer"
+                      disabled={isDeletingThis}
+                      onClick={() => void handleRemoveTrack(track, idx)}
+                      aria-label={
+                        track.scope === 'cloud'
+                          ? `Xóa bài đồng bộ ${track.title}`
+                          : `Xóa ${track.title}`
+                      }
+                      title={
+                        track.scope === 'cloud'
+                          ? 'Xóa khỏi danh sách chung toàn hệ thống'
+                          : 'Xóa bài cục bộ trên máy này'
+                      }
+                      className="p-1.5 text-slate-400 hover:text-[#FB7185] disabled:opacity-50 transition-colors cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      {isDeletingThis ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
                     </button>
                   )}
                 </div>
@@ -1829,11 +2141,89 @@ export const CyberpunkAudioDeck: React.FC = () => {
           })}
         </ul>
 
+        {/* Level 4 Empress Cloud Synchronization Control Bar */}
+        {isEmpress && (
+          <div className="border border-[#353B48] bg-[#1A1D24] px-3 py-2.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#C084FC]">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#22D3EE] shrink-0" aria-hidden="true" />
+                <span>Đồng bộ Playlist Cấp 4 · Toàn hệ thống</span>
+              </div>
+
+              {!firebaseUser ? (
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => void handleGoogleConnect()}
+                  className="cyber-clip-btn inline-flex items-center gap-1.5 px-2.5 py-1 border border-[#22D3EE] bg-[#13232D] hover:bg-[#1B3544] disabled:opacity-60 text-[11px] font-display font-semibold text-[#E0F2FE] transition-colors cursor-pointer"
+                >
+                  {authBusy ? (
+                    <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <LogIn className="w-3 h-3" aria-hidden="true" />
+                  )}
+                  <span>Kết nối Google</span>
+                </button>
+              ) : !isCloudAdmin ? (
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => void handleGoogleConnect()}
+                  className="cyber-clip-btn inline-flex items-center gap-1.5 px-2.5 py-1 border border-[#FB7185] bg-[#2B1420] hover:bg-[#3A1A2B] disabled:opacity-60 text-[11px] font-display font-semibold text-[#FFE4E6] transition-colors cursor-pointer"
+                >
+                  <LogIn className="w-3 h-3" aria-hidden="true" />
+                  <span>Đổi tài khoản Google</span>
+                </button>
+              ) : (
+                <div className="inline-flex items-center border border-[#2D3854] bg-[#07090F] p-0.5 text-[11px] font-display">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSyncToCloudMode(true);
+                      setFormError(null);
+                    }}
+                    className={`px-2 py-0.5 transition-colors cursor-pointer ${
+                      syncToCloudMode
+                        ? 'bg-[#211A33] text-[#22D3EE] font-semibold'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Đồng bộ mọi login
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSyncToCloudMode(false);
+                      setFormError(null);
+                    }}
+                    className={`px-2 py-0.5 transition-colors cursor-pointer ${
+                      !syncToCloudMode
+                        ? 'bg-[#232733] text-slate-100 font-semibold'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Chỉ máy này
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {firebaseUser && !isCloudAdmin && (
+              <p className="font-sans text-[11px] text-[#FB7185]">
+                Email hiện tại ({firebaseUser.email}) chưa có quyền ghi Empress. Hãy kết nối bằng{' '}
+                {BOOTSTRAP_ADMIN_EMAIL}.
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Add Custom Spotify / Audio URL / YouTube Link / Local Device File */}
         <form onSubmit={handleAddTrack} className="space-y-2.5 pt-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-mono text-[11px] text-[#C084FC] font-medium">
-              Dán link Spotify (track/album/playlist), MP3, YouTube hoặc chọn file máy
+              {isEmpress && syncToCloudMode
+                ? 'Dán link Spotify, YouTube hoặc URL MP3 để phát sóng tới mọi tài khoản'
+                : 'Dán link Spotify (track/album/playlist), MP3, YouTube hoặc chọn file máy'}
             </p>
 
             <input
@@ -1881,15 +2271,20 @@ export const CyberpunkAudioDeck: React.FC = () => {
             >
               {isAddingTrack ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : isEmpress && syncToCloudMode ? (
+                <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
               ) : (
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               )}
-              <span>Thêm</span>
+              <span>{isEmpress && syncToCloudMode ? 'Đồng bộ' : 'Thêm'}</span>
             </button>
           </div>
 
           {formError && (
             <p className="font-sans text-xs text-[#FB7185]">{formError}</p>
+          )}
+          {formInfo && (
+            <p className="font-sans text-xs text-[#22D3EE]">{formInfo}</p>
           )}
         </form>
       </div>

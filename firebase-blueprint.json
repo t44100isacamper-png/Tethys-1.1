@@ -131,6 +131,106 @@
         }
       },
       "required": ["role", "label", "createdAt"]
+    },
+    "PlaylistTrack": {
+      "title": "PlaylistTrack",
+      "description": "A shared background soundtrack link (Spotify, YouTube, or direct audio URL) published by Level 4 Empress and synced in real time to all logins.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["spotify", "youtube", "audio"],
+          "description": "Playback source engine type."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Track title displayed in the audio deck and OST drawer."
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Source metadata subtitle."
+        },
+        "sourceUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "^(https?://|/).+$",
+          "description": "Original link to open the source track externally."
+        },
+        "audioUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Direct HTTP(S) or root-relative audio URL when kind is audio; empty string otherwise."
+        },
+        "youtubeId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 11,
+          "description": "11-character YouTube video ID when kind is youtube; empty string otherwise."
+        },
+        "spotifyUri": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Spotify URI (spotify:track|album|playlist:<id>) when kind is spotify; empty string otherwise."
+        },
+        "spotifyType": {
+          "type": "string",
+          "enum": ["", "track", "album", "playlist"],
+          "description": "Spotify entity type when kind is spotify; empty string otherwise."
+        },
+        "addedOrder": {
+          "type": "number",
+          "description": "Chronological timestamp weight used to order shared tracks consistently across devices."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Controls public visibility of the synchronized soundtrack entry."
+        },
+        "addedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the Empress administrator who published the track."
+        },
+        "addedByLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display label of the Empress publisher."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the track was published."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest revision."
+        }
+      },
+      "required": [
+        "kind",
+        "title",
+        "subtitle",
+        "sourceUrl",
+        "audioUrl",
+        "youtubeId",
+        "spotifyUri",
+        "spotifyType",
+        "addedOrder",
+        "isPublished",
+        "addedByUid",
+        "addedByLabel",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -145,6 +245,12 @@
         "$ref": "#/entities/AdminMember"
       },
       "description": "Verified Empress administrator UID allowlist."
+    },
+    "/playlistTracks/{trackId}": {
+      "schema": {
+        "$ref": "#/entities/PlaylistTrack"
+      },
+      "description": "Shared soundtrack links (Spotify, YouTube, direct audio URLs) managed by Level 4 Empress and streamed to all logins."
     }
   }
 }

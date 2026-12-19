@@ -335,7 +335,13 @@ export default function App() {
 
           {/* Center Zone: Interactive Cyberpunk Background Soundtrack Player */}
           <div className="w-full lg:flex-1 lg:flex lg:justify-center min-w-0">
-            <CyberpunkAudioDeck />
+            <CyberpunkAudioDeck
+              isEmpress={Boolean(session?.canEdit)}
+              accountLabel={session?.accountName}
+              firebaseUser={firebaseUser}
+              isCloudAdmin={isCloudAdmin}
+              onSyncNotice={showToast}
+            />
           </div>
 
           {/* Right Zone: Desktop Pop-up Menu Button + Door Logout Icon */}

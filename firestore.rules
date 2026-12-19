@@ -131,6 +131,74 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidPlaylistTrack(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'kind',
+          'title',
+          'subtitle',
+          'sourceUrl',
+          'audioUrl',
+          'youtubeId',
+          'spotifyUri',
+          'spotifyType',
+          'addedOrder',
+          'isPublished',
+          'addedByUid',
+          'addedByLabel',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'kind',
+          'title',
+          'subtitle',
+          'sourceUrl',
+          'audioUrl',
+          'youtubeId',
+          'spotifyUri',
+          'spotifyType',
+          'addedOrder',
+          'isPublished',
+          'addedByUid',
+          'addedByLabel',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.kind is string && data.kind in ['spotify', 'youtube', 'audio'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.subtitle is string && data.subtitle.size() >= 1 && data.subtitle.size() <= 160 &&
+        data.sourceUrl is string && data.sourceUrl.size() >= 1 && data.sourceUrl.size() <= 500 && data.sourceUrl.matches('^(https?://|/).+$') &&
+        data.audioUrl is string && data.audioUrl.size() <= 500 &&
+        data.youtubeId is string && data.youtubeId.size() <= 11 &&
+        data.spotifyUri is string && data.spotifyUri.size() <= 80 &&
+        data.spotifyType is string && data.spotifyType.size() <= 16 && data.spotifyType in ['', 'track', 'album', 'playlist'] &&
+        (
+          (data.kind == 'spotify' &&
+            data.spotifyUri.matches('^spotify:(track|album|playlist):[a-zA-Z0-9]{10,40}$') &&
+            data.spotifyType in ['track', 'album', 'playlist'] &&
+            data.audioUrl == '' &&
+            data.youtubeId == '') ||
+          (data.kind == 'youtube' &&
+            data.youtubeId.matches('^[a-zA-Z0-9_\\-]{11}$') &&
+            data.audioUrl == '' &&
+            data.spotifyUri == '' &&
+            data.spotifyType == '') ||
+          (data.kind == 'audio' &&
+            data.audioUrl.size() >= 1 &&
+            data.audioUrl.matches('^(https?://|/).+$') &&
+            data.youtubeId == '' &&
+            data.spotifyUri == '' &&
+            data.spotifyType == '')
+        ) &&
+        data.addedOrder is number && data.addedOrder >= 1 &&
+        data.isPublished is bool &&
+        data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128 && data.addedByUid == request.auth.uid &&
+        data.addedByLabel is string && data.addedByLabel.size() >= 1 && data.addedByLabel.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection: Dossiers (Published Overrides & Empress-Authored Dossiers) ---
     match /dossiers/{dossierId} {
       // Published fictional dossiers contain zero PII; list queries must filter isPublished == true
@@ -173,6 +241,41 @@ service cloud.firestore {
 
       // Delete: Empress only (no incoming() access)
       allow delete: if isSignedIn() && isValidId(dossierId) && isEmpressAdmin();
+    }
+
+    // --- Collection: Shared Empress Playlist Tracks ---
+    match /playlistTracks/{trackId} {
+      // Published soundtrack links contain zero PII; list queries must filter isPublished == true
+      allow get: if isValidId(trackId) && (existing().isPublished == true || isEmpressAdmin());
+      allow list: if existing().isPublished == true || isEmpressAdmin();
+
+      // Create: Auth -> Static validation -> Role check (Denial-of-Wallet order)
+      allow create: if isSignedIn() &&
+        isValidId(trackId) &&
+        isValidPlaylistTrack(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isEmpressAdmin();
+
+      // Update: Begins with validation helper; enforces immutable fields and explicit allowlist
+      allow update: if isValidPlaylistTrack(incoming()) &&
+        isSignedIn() &&
+        isValidId(trackId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().kind == existing().kind &&
+        incoming().addedByUid == existing().addedByUid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'subtitle',
+          'addedOrder',
+          'isPublished',
+          'updatedAt'
+        ]) &&
+        isEmpressAdmin();
+
+      // Delete: Empress only (no incoming() access)
+      allow delete: if isSignedIn() && isValidId(trackId) && isEmpressAdmin();
     }
 
     // --- Collection: Authorized Empress Administrators ---
