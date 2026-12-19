@@ -1,38 +1,48 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, AlertCircle } from 'lucide-react';
 
-export type AccessLevel = 1 | 2 | 3;
+export type AccessLevel = 1 | 2 | 3 | 4;
 
 export interface AccessSession {
   level: AccessLevel;
   roleLabel: string;
-  codeUsed: string;
+  accountName: string;
+  canEdit: boolean;
 }
+
+const ACCOUNT_DIRECTORY: Record<string, { level: AccessLevel; roleLabel: string }> = {
+  // Legacy clearance passcodes (kept alongside the 10 new accounts)
+  Login_Casual: { level: 1, roleLabel: 'Cấp 1 · Công khai' },
+  Login_Researcher: { level: 2, roleLabel: 'Cấp 2 · Nghiên cứu' },
+  Login_Administator: { level: 3, roleLabel: 'Cấp 3 · Quản trị' },
+  Login_Administrator: { level: 3, roleLabel: 'Cấp 3 · Quản trị' },
+
+  // 10 New Account Passcodes (with #10 arisialaurel0 granted Level 4: Empress)
+  yukito974: { level: 3, roleLabel: 'Cấp 3 · Quản trị' },
+  augscor01: { level: 3, roleLabel: 'Cấp 3 · Quản trị' },
+  huydelta06: { level: 3, roleLabel: 'Cấp 3 · Quản trị' },
+  pashchenko_92: { level: 1, roleLabel: 'Cấp 1 · Công khai' },
+  honganh1988: { level: 3, roleLabel: 'Cấp 3 · Quản trị' },
+  wholesomevietnamese_1917: { level: 1, roleLabel: 'Cấp 1 · Công khai' },
+  'p.anhcomrade5859': { level: 2, roleLabel: 'Cấp 2 · Nghiên cứu' },
+  ziera390: { level: 1, roleLabel: 'Cấp 1 · Công khai' },
+  bubbly_seahorse_34193: { level: 2, roleLabel: 'Cấp 2 · Nghiên cứu' },
+  arisialaurel0: { level: 4, roleLabel: 'Cấp 4 · Empress' },
+};
 
 export function resolveAccessCode(rawInput: string): AccessSession | null {
   const normalized = rawInput.trim();
-  if (normalized === 'Login_Casual') {
-    return {
-      level: 1,
-      roleLabel: 'Cấp 1 · Công khai',
-      codeUsed: normalized,
-    };
-  }
-  if (normalized === 'Login_Researcher') {
-    return {
-      level: 2,
-      roleLabel: 'Cấp 2 · Nghiên cứu',
-      codeUsed: normalized,
-    };
-  }
-  if (normalized === 'Login_Administator' || normalized === 'Login_Administrator') {
-    return {
-      level: 3,
-      roleLabel: 'Cấp 3 · Quản trị',
-      codeUsed: normalized,
-    };
-  }
-  return null;
+  if (!normalized) return null;
+
+  const entry = ACCOUNT_DIRECTORY[normalized];
+  if (!entry) return null;
+
+  return {
+    level: entry.level,
+    roleLabel: entry.roleLabel,
+    accountName: normalized,
+    canEdit: entry.level === 4,
+  };
 }
 
 interface LoginWelcomeOverlayProps {

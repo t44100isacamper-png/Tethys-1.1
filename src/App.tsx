@@ -9,7 +9,10 @@ import {
   X,
   FolderOpen,
   DoorOpen,
+  Edit3,
+  FilePlus2,
 } from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   HorizonId,
   StrategicPosture,
@@ -19,74 +22,47 @@ import { FacilityInspector } from './components/FacilityInspector';
 import { KansenClassifiedSection } from './components/KansenClassifiedSection';
 import { PublicProfilePanel } from './components/PublicProfilePanel';
 import { BlackShoresInspector } from './components/BlackShoresInspector';
+import { CustomDossierPillarsPanel } from './components/CustomDossierPillarsPanel';
 import { CyberpunkAudioDeck } from './components/CyberpunkAudioDeck';
 import { WeatherTelemetryWidget } from './components/WeatherTelemetryWidget';
 import {
-  AccessLevel,
   AccessSession,
   LoginWelcomeOverlay,
 } from './components/LoginWelcomeOverlay';
+import { EmpressEditorModal } from './components/EmpressEditorModal';
 import {
   buildMarkdownText,
   DossierId,
   exportToDocx,
   exportToMarkdown,
-  getDossierBundle,
 } from './utils/exportDocument';
+import { auth } from './firebase';
+import {
+  BUILT_IN_DOSSIERS,
+  checkIsEmpressCloudAdmin,
+  createBlankCustomDossierTemplate,
+  isBuiltInDossierId,
+  ManagedDossier,
+  subscribePublishedDossiers,
+} from './services/dossierStore';
 
-interface ChronologicalDossierItem {
-  id: DossierId;
-  addedOrder: number;
-  minLevel: AccessLevel;
-  title: string;
-  subtitle: string;
-}
-
-// Chronological order of addition to the archive (earliest = 1, latest = 5)
-const DOSSIER_CATALOG: ChronologicalDossierItem[] = [
-  {
-    id: 'asia',
-    addedOrder: 1,
-    minLevel: 2,
-    title: 'Đông Á (Nhật – Triều & QTCS)',
-    subtitle: 'Khủng hoảng đồng minh hậu 2022 · Thế gọng kìm Tây Thái Bình Dương',
-  },
-  {
-    id: 'gdr',
-    addedOrder: 2,
-    minLevel: 2,
-    title: 'Trung Hoa – CHDC Đức',
-    subtitle: 'Trục chiến lược Nam Kinh – Berlin · Hành lang Âu – Á',
-  },
-  {
-    id: 'wuhan',
-    addedOrder: 3,
-    minLevel: 3,
-    title: 'Viện Robot Vũ Hán (09/03/2023)',
-    subtitle: 'Exoskeleton · Armed Exosuit · Pin Niobium · Dự án KAN-SEN',
-  },
-  {
-    id: 'public',
-    addedOrder: 4,
-    minLevel: 1,
-    title: 'Công khai Trung Hoa Đế quốc',
-    subtitle: 'Niên giám Minh Đình · Ngũ Viện 15 Bộ · Bản vị vàng 28.100 CN¥',
-  },
-  {
-    id: 'blackshores',
-    addedOrder: 5,
-    minLevel: 3,
-    title: 'Hắc Hải Ngạn [REDACTED]',
-    subtitle: 'Stormy Seas 180 nm · Tổ hợp 2 tầng · Giao thức Bóng Tối 4 lớp',
-  },
-];
-
-function getDefaultActorForDossier(id: DossierId): string {
-  if (id === 'blackshores') return 'stormy-seas';
-  if (id === 'public') return 'constitution';
-  if (id === 'wuhan') return 'exoskeleton';
-  if (id === 'gdr') return 'gdr';
-  return 'japan';
+function getDefaultActorForDossier(dossier: ManagedDossier): string {
+  if (dossier.id === 'blackshores' && dossier.actors.some((a) => a.id === 'stormy-seas')) {
+    return 'stormy-seas';
+  }
+  if (dossier.id === 'public' && dossier.actors.some((a) => a.id === 'constitution')) {
+    return 'constitution';
+  }
+  if (dossier.id === 'wuhan' && dossier.actors.some((a) => a.id === 'exoskeleton')) {
+    return 'exoskeleton';
+  }
+  if (dossier.id === 'gdr' && dossier.actors.some((a) => a.id === 'gdr')) {
+    return 'gdr';
+  }
+  if (dossier.id === 'asia' && dossier.actors.some((a) => a.id === 'japan')) {
+    return 'japan';
+  }
+  return dossier.actors[0]?.id ?? '';
 }
 
 const HORIZON_FILTERS: { id: HorizonId | 'all'; label: string }[] = [
@@ -100,6 +76,7 @@ const HORIZON_FILTERS: { id: HorizonId | 'all'; label: string }[] = [
 export default function App() {
   // Always starts unauthenticated on page load / refresh
   const [session, setSession] = useState<AccessSession | null>(null);
+  const [allDossiers, setAllDossiers] = useState<ManagedDossier[]>(BUILT_IN_DOSSIERS);
   const [dossierId, setDossierId] = useState<DossierId>('public');
   const [selectedActorId, setSelectedActorId] = useState<string>('constitution');
   const [horizonFilter, setHorizonFilter] = useState<HorizonId | 'all'>('all');
@@ -109,7 +86,34 @@ export default function App() {
   const [exportingDocx, setExportingDocx] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
+  // Firebase Auth & Level 4 Empress Editor State
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isCloudAdmin, setIsCloudAdmin] = useState(false);
+  const [editorState, setEditorState] = useState<{
+    dossier: ManagedDossier;
+    isCreatingNew: boolean;
+  } | null>(null);
+  const [syncToast, setSyncToast] = useState<string | null>(null);
+
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Real-time Firestore subscription so Empress edits broadcast instantly to all accounts/devices
+  useEffect(() => {
+    const unsubscribe = subscribePublishedDossiers((nextDossiers) => {
+      setAllDossiers(nextDossiers);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Track Google Auth state for Level 4 Empress cloud writes
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      const allowed = await checkIsEmpressCloudAdmin(user);
+      setIsCloudAdmin(allowed);
+    });
+    return () => unsubscribe();
+  }, []);
 
   useEffect(() => {
     if (!isMenuOpen) return;
@@ -132,57 +136,89 @@ export default function App() {
     };
   }, [isMenuOpen]);
 
-  // Filter dossiers by clearance level and re-number chronologically starting from 01
+  // Filter dossiers by clearance level (Level 3 & 4 see all) and re-number chronologically from 01
   const visibleDossiers = useMemo(() => {
     if (!session) return [];
-    return DOSSIER_CATALOG.filter((item) => item.minLevel <= session.level)
+    return allDossiers
+      .filter((item) => (session.level >= 3 ? true : item.minLevel <= session.level))
       .sort((a, b) => a.addedOrder - b.addedOrder)
       .map((item, idx) => ({
         ...item,
         displayCode: String(idx + 1).padStart(2, '0'),
       }));
-  }, [session]);
+  }, [allDossiers, session]);
 
   const activeDossierEntry =
     visibleDossiers.find((item) => item.id === dossierId) ?? visibleDossiers[0] ?? null;
 
   const effectiveDossierId: DossierId = activeDossierEntry?.id ?? 'public';
   const totalVisibleCode = String(visibleDossiers.length).padStart(2, '0');
+  const bundle = activeDossierEntry ?? BUILT_IN_DOSSIERS[3];
 
-  const bundle = useMemo(
-    () => getDossierBundle(effectiveDossierId),
-    [effectiveDossierId]
-  );
+  // Keep selectedActorId valid whenever switching dossiers or receiving live Firestore edits
+  useEffect(() => {
+    if (!activeDossierEntry) return;
+    if (
+      activeDossierEntry.actors.length > 0 &&
+      !activeDossierEntry.actors.some((a) => a.id === selectedActorId)
+    ) {
+      setSelectedActorId(getDefaultActorForDossier(activeDossierEntry));
+    }
+  }, [activeDossierEntry, selectedActorId]);
+
+  const showToast = (msg: string) => {
+    setSyncToast(msg);
+    setTimeout(() => {
+      setSyncToast((curr) => (curr === msg ? null : curr));
+    }, 3500);
+  };
 
   const handleLoginSuccess = (nextSession: AccessSession) => {
-    const allowed = DOSSIER_CATALOG.filter((item) => item.minLevel <= nextSession.level).sort(
-      (a, b) => a.addedOrder - b.addedOrder
-    );
+    const allowed = allDossiers
+      .filter((item) => (nextSession.level >= 3 ? true : item.minLevel <= nextSession.level))
+      .sort((a, b) => a.addedOrder - b.addedOrder);
     const earliest = allowed[0];
     setSession(nextSession);
     if (earliest) {
       setDossierId(earliest.id);
-      setSelectedActorId(getDefaultActorForDossier(earliest.id));
+      setSelectedActorId(getDefaultActorForDossier(earliest));
     }
     setHorizonFilter('all');
     setSelectedPostureId('wedge');
     setIsMenuOpen(false);
+    setEditorState(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleLogout = () => {
     setSession(null);
     setIsMenuOpen(false);
+    setEditorState(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSwitchDossier = (nextId: DossierId) => {
-    if (!visibleDossiers.some((item) => item.id === nextId)) return;
+    const target = visibleDossiers.find((item) => item.id === nextId);
+    if (!target) return;
     setDossierId(nextId);
     setHorizonFilter('all');
-    setSelectedPostureId('wedge');
+    setSelectedPostureId(target.postures[0]?.id ?? 'wedge');
     setIsMenuOpen(false);
-    setSelectedActorId(getDefaultActorForDossier(nextId));
+    setSelectedActorId(getDefaultActorForDossier(target));
+  };
+
+  const handleOpenEditCurrent = () => {
+    if (!session?.canEdit || !activeDossierEntry) return;
+    setIsMenuOpen(false);
+    setEditorState({ dossier: activeDossierEntry, isCreatingNew: false });
+  };
+
+  const handleOpenCreateNew = () => {
+    if (!session?.canEdit) return;
+    setIsMenuOpen(false);
+    const maxOrder = allDossiers.reduce((max, item) => Math.max(max, item.addedOrder), 5);
+    const blank = createBlankCustomDossierTemplate(maxOrder + 1, 2);
+    setEditorState({ dossier: blank, isCreatingNew: true });
   };
 
   const filteredRecommendations = useMemo(() => {
@@ -193,13 +229,14 @@ export default function App() {
   const activePosture = useMemo(
     () =>
       bundle.postures.find((p) => p.id === selectedPostureId) ??
-      bundle.postures[0],
+      bundle.postures[0] ??
+      null,
     [bundle.postures, selectedPostureId]
   );
 
   const handleCopyReport = async () => {
     try {
-      const text = buildMarkdownText(effectiveDossierId, selectedPostureId);
+      const text = buildMarkdownText(bundle, selectedPostureId);
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
@@ -212,14 +249,14 @@ export default function App() {
     if (exportingDocx) return;
     setExportingDocx(true);
     try {
-      await exportToDocx(effectiveDossierId, selectedPostureId);
+      await exportToDocx(bundle, selectedPostureId);
     } finally {
       setExportingDocx(false);
     }
   };
 
   const handleDownloadMarkdown = () => {
-    exportToMarkdown(effectiveDossierId, selectedPostureId);
+    exportToMarkdown(bundle, selectedPostureId);
   };
 
   const handlePrint = () => {
@@ -340,14 +377,14 @@ export default function App() {
             <div className="hidden lg:block w-[176px] shrink-0" aria-hidden="true" />
           )}
 
-          {/* Pop-up System Menu: Filtered Dossiers + Section Navigation + Exports */}
+          {/* Pop-up System Menu: 100% Solid Opaque Surface */}
           {session && activeDossierEntry && isMenuOpen && (
             <div
               role="dialog"
               aria-label="Menu chọn hồ sơ và công cụ hệ thống"
-              className="absolute right-4 sm:right-6 lg:right-8 top-[calc(100%+8px)] z-50 w-[calc(100vw-2rem)] sm:w-[440px] border tinted-glass-popover p-5 space-y-5"
+              className="absolute right-4 sm:right-6 lg:right-8 top-[calc(100%+8px)] z-50 w-[calc(100vw-2rem)] sm:w-[440px] border border-[#353B48] bg-[#14161B] opacity-100 shadow-[0_24px_64px_rgba(0,0,0,0.88)] p-5 space-y-5"
             >
-              <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/12">
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#2A303C]">
                 <div>
                   <p className="font-display text-sm font-semibold text-slate-50">
                     Kho Lưu trữ Hồ sơ Hoàng gia
@@ -360,7 +397,7 @@ export default function App() {
                   type="button"
                   onClick={() => setIsMenuOpen(false)}
                   aria-label="Đóng menu"
-                  className="p-1.5 text-slate-400 hover:text-slate-100 border border-transparent hover:border-[#2E3A59] cursor-pointer"
+                  className="p-1.5 text-slate-400 hover:text-slate-100 border border-transparent hover:border-[#353B48] bg-[#1A1D24] cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -372,7 +409,7 @@ export default function App() {
                   Chọn hồ sơ để truy xuất (theo thứ tự thời gian)
                 </p>
                 <div
-                  className="space-y-1.5"
+                  className="space-y-1.5 max-h-[38vh] overflow-y-auto pr-0.5"
                   role="menu"
                   aria-label="Danh sách hồ sơ được cấp quyền"
                 >
@@ -387,8 +424,8 @@ export default function App() {
                         onClick={() => handleSwitchDossier(item.id)}
                         className={`w-full text-left px-3 py-2.5 border transition-colors cursor-pointer flex items-start gap-3 ${
                           active
-                            ? 'border-[#22D3EE] bg-[#1D1B2A]/85'
-                            : 'tinted-glass-deep hover:border-[#A855F7] hover:bg-white/[0.06]'
+                            ? 'border-[#22D3EE] bg-[#211A33]'
+                            : 'border-[#2D3340] bg-[#1A1D24] hover:border-[#A855F7] hover:bg-[#232733]'
                         }`}
                       >
                         <span
@@ -404,10 +441,10 @@ export default function App() {
                               active ? 'text-slate-50' : 'text-slate-200'
                             }`}
                           >
-                            Hồ sơ {item.displayCode} · {item.title}
+                            Hồ sơ {item.displayCode} · {item.catalogTitle}
                           </p>
                           <p className="font-sans text-[11px] text-slate-400 mt-0.5 truncate">
-                            {item.subtitle}
+                            {item.catalogSubtitle}
                           </p>
                         </div>
                       </button>
@@ -416,8 +453,35 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Level 4 Empress Quick Authoring Controls inside Menu */}
+              {session.canEdit && (
+                <div className="space-y-2 pt-3 border-t border-[#2A303C]">
+                  <p className="font-mono text-[11px] text-[#C084FC]">
+                    Quyền Cấp 4 · Empress Authoring Studio
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleOpenEditCurrent}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#A855F7] bg-[#211A33] hover:bg-[#9333EA] font-display text-xs font-semibold text-[#FAF5FF] transition-colors cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Sửa hồ sơ này</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleOpenCreateNew}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#22D3EE] bg-[#142530] hover:bg-[#1D394A] font-display text-xs font-semibold text-[#E0F2FE] transition-colors cursor-pointer"
+                    >
+                      <FilePlus2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Tạo hồ sơ mới</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* 2. Quick Section Navigation */}
-              <div className="space-y-2 pt-3 border-t border-[#242D42]">
+              <div className="space-y-2 pt-3 border-t border-[#2A303C]">
                 <p className="font-mono text-[11px] text-slate-400">
                   Điều hướng mục trong hồ sơ hiện tại
                 </p>
@@ -425,34 +489,36 @@ export default function App() {
                   <a
                     href="#tong-quan"
                     onClick={() => setIsMenuOpen(false)}
-                    className="px-3 py-2 border tinted-glass-deep text-slate-300 hover:border-[#A855F7] hover:text-slate-50 transition-colors"
+                    className="px-3 py-2 border border-[#2D3340] bg-[#1A1D24] text-slate-200 hover:border-[#A855F7] hover:bg-[#232733] hover:text-slate-50 transition-colors"
                   >
                     Tổng quan
                   </a>
                   <a
                     href="#ban-do"
                     onClick={() => setIsMenuOpen(false)}
-                    className="px-3 py-2 border tinted-glass-deep text-slate-300 hover:border-[#A855F7] hover:text-slate-50 transition-colors"
+                    className="px-3 py-2 border border-[#2D3340] bg-[#1A1D24] text-slate-200 hover:border-[#A855F7] hover:bg-[#232733] hover:text-slate-50 transition-colors"
                   >
-                    {dossierId === 'blackshores'
+                    {effectiveDossierId === 'blackshores'
                       ? 'Sơ đồ 2 Tầng & Bóng Tối'
-                      : dossierId === 'public'
+                      : effectiveDossierId === 'public'
                       ? 'Niên giám công khai'
-                      : dossierId === 'wuhan'
+                      : effectiveDossierId === 'wuhan'
                       ? 'Cơ sở & Dự án'
-                      : 'Bản đồ thế trận'}
+                      : isBuiltInDossierId(effectiveDossierId)
+                      ? 'Bản đồ thế trận'
+                      : 'Trụ cột phân tích'}
                   </a>
                   <a
                     href="#danh-gia"
                     onClick={() => setIsMenuOpen(false)}
-                    className="px-3 py-2 border tinted-glass-deep text-slate-300 hover:border-[#A855F7] hover:text-slate-50 transition-colors"
+                    className="px-3 py-2 border border-[#2D3340] bg-[#1A1D24] text-slate-200 hover:border-[#A855F7] hover:bg-[#232733] hover:text-slate-50 transition-colors"
                   >
                     Đánh giá chi tiết
                   </a>
                   <a
                     href="#khuyen-cao"
                     onClick={() => setIsMenuOpen(false)}
-                    className="px-3 py-2 border tinted-glass-deep text-slate-300 hover:border-[#A855F7] hover:text-slate-50 transition-colors"
+                    className="px-3 py-2 border border-[#2D3340] bg-[#1A1D24] text-slate-200 hover:border-[#A855F7] hover:bg-[#232733] hover:text-slate-50 transition-colors"
                   >
                     Khuyến cáo &amp; Quyết sách
                   </a>
@@ -460,7 +526,7 @@ export default function App() {
               </div>
 
               {/* 3. Quick Document Exports */}
-              <div className="space-y-2 pt-3 border-t border-[#242D42]">
+              <div className="space-y-2 pt-3 border-t border-[#2A303C]">
                 <p className="font-mono text-[11px] text-slate-400">
                   Xuất hồ sơ hiện tại
                 </p>
@@ -483,7 +549,7 @@ export default function App() {
                       setIsMenuOpen(false);
                       handleDownloadMarkdown();
                     }}
-                    className="cyber-clip-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 border tinted-glass-deep hover:border-[#22D3EE] hover:text-slate-50 font-sans text-xs font-medium text-slate-200 transition-colors whitespace-nowrap cursor-pointer"
+                    className="cyber-clip-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#2D3340] bg-[#1A1D24] hover:border-[#22D3EE] hover:bg-[#232733] hover:text-slate-50 font-sans text-xs font-medium text-slate-200 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Markdown (.md)</span>
@@ -491,7 +557,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleCopyReport}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border tinted-glass-deep hover:border-[#A855F7] font-sans text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#2D3340] bg-[#1A1D24] hover:border-[#A855F7] hover:bg-[#232733] font-sans text-xs font-medium text-slate-200 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     {copied ? (
                       <>
@@ -511,7 +577,7 @@ export default function App() {
                       setIsMenuOpen(false);
                       handlePrint();
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border tinted-glass-deep hover:border-[#A855F7] font-sans text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#2D3340] bg-[#1A1D24] hover:border-[#A855F7] hover:bg-[#232733] font-sans text-xs font-medium text-slate-200 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>In / Lưu PDF</span>
@@ -528,6 +594,14 @@ export default function App() {
       ) : (
         <>
           <main id="top" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-12">
+            {/* Sync Confirmation Toast */}
+            {syncToast && (
+              <div className="fixed bottom-6 right-6 z-50 bg-[#14161B] border border-[#22D3EE] px-4 py-3 shadow-[0_12px_36px_rgba(0,0,0,0.85)] flex items-center gap-2.5 text-xs font-display font-medium text-slate-100 no-print">
+                <Check className="w-4 h-4 text-[#22D3EE] shrink-0" aria-hidden="true" />
+                <span>{syncToast}</span>
+              </div>
+            )}
+
             {/* Imperial General Intelligence Identity Banner & Live Weather Telemetry */}
             <div className="border tinted-glass cyber-grid-surface p-6 space-y-5 no-print">
               <div className="flex flex-wrap items-end justify-between gap-4">
@@ -543,19 +617,42 @@ export default function App() {
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsMenuOpen(true)}
-                  className="cyber-clip-btn inline-flex items-center gap-2 px-3.5 py-2 border tinted-glass-deep hover:border-[#22D3EE] text-left transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <FolderOpen className="w-3.5 h-3.5 text-[#22D3EE]" aria-hidden="true" />
-                  <span className="font-mono text-xs text-slate-200 tabular-nums">
-                    Đang mở: Hồ sơ {activeDossierEntry.displayCode}/{totalVisibleCode}
-                  </span>
-                  <span className="font-sans text-[11px] text-[#C084FC]">
-                    · {session.roleLabel}
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {session.canEdit && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleOpenEditCurrent}
+                        className="cyber-clip-btn inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#A855F7] bg-[#211A33] hover:bg-[#9333EA] font-display text-xs font-semibold text-[#FAF5FF] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Chỉnh sửa hồ sơ</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleOpenCreateNew}
+                        className="cyber-clip-btn inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#22D3EE] bg-[#13232D] hover:bg-[#1B3544] font-display text-xs font-semibold text-[#E0F2FE] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <FilePlus2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Tạo hồ sơ mới</span>
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setIsMenuOpen(true)}
+                    className="cyber-clip-btn inline-flex items-center gap-2 px-3.5 py-2 border tinted-glass-deep hover:border-[#22D3EE] text-left transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5 text-[#22D3EE]" aria-hidden="true" />
+                    <span className="font-mono text-xs text-slate-200 tabular-nums">
+                      Đang mở: Hồ sơ {activeDossierEntry.displayCode}/{totalVisibleCode}
+                    </span>
+                    <span className="font-sans text-[11px] text-[#C084FC]">
+                      · {session.roleLabel}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               {/* Live Numeric + Horizontal Bar Weather Console with Fold-out City Selector */}
@@ -591,87 +688,99 @@ export default function App() {
             {/* Technical Briefing Metadata Console */}
             <aside className="lg:col-span-4 border tinted-glass-sub p-6">
               <h2 className="font-display text-sm font-semibold tracking-wider text-slate-100 pb-3 border-b border-[#242D42]">
-                {dossierId === 'blackshores'
+                {effectiveDossierId === 'blackshores'
                   ? 'Thông số Hồ sơ Tối mật Đặc khu'
-                  : dossierId === 'public'
+                  : effectiveDossierId === 'public'
                   ? 'Thông số Hồ sơ Công khai'
                   : 'Thông số Hồ sơ Tình báo'}
               </h2>
               <dl className="divide-y divide-[#1E2638] font-sans text-sm">
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {dossierId === 'public' ? 'Quốc hiệu & Quốc khánh' : 'Hệ thống phân tích'}
+                    {effectiveDossierId === 'public' ? 'Quốc hiệu & Quốc khánh' : 'Hệ thống phân tích'}
                   </dt>
                   <dd className="font-medium text-slate-100 text-right text-xs sm:text-sm">
-                    {dossierId === 'public'
+                    {effectiveDossierId === 'public'
                       ? 'Trung Hoa Đế quốc · 10/10/1911'
                       : 'Amethyst General Intelligence System'}
                   </dd>
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {dossierId === 'blackshores'
+                    {effectiveDossierId === 'blackshores'
                       ? 'Ngày lập hồ sơ'
-                      : dossierId === 'public'
+                      : effectiveDossierId === 'public'
                       ? 'Hoàng đế & Thể chế'
-                      : 'Thủ đô & Thể chế'}
+                      : isBuiltInDossierId(effectiveDossierId)
+                      ? 'Thủ đô & Thể chế'
+                      : 'Phân loại bảo mật'}
                   </dt>
                   <dd
                     className={`font-medium text-right text-xs sm:text-sm ${
-                      dossierId === 'blackshores'
+                      effectiveDossierId === 'blackshores'
                         ? 'font-mono text-[#FB7185]'
                         : 'text-slate-100'
                     }`}
                   >
-                    {dossierId === 'blackshores'
+                    {effectiveDossierId === 'blackshores'
                       ? '[██/██/████ · REDACTED]'
-                      : dossierId === 'public'
+                      : effectiveDossierId === 'public'
                       ? 'Trần Chiêu Khiên (Nữ) · Quân chủ lập hiến'
-                      : 'Nam Kinh · Quân chủ Chuyên chế'}
+                      : isBuiltInDossierId(effectiveDossierId)
+                      ? 'Nam Kinh · Quân chủ Chuyên chế'
+                      : bundle.meta.classification}
                   </dd>
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {dossierId === 'blackshores'
+                    {effectiveDossierId === 'blackshores'
                       ? 'Tọa độ & Vành đai'
-                      : dossierId === 'public'
+                      : effectiveDossierId === 'public'
                       ? 'Thủ đô & Lập pháp'
-                      : dossierId === 'wuhan'
+                      : effectiveDossierId === 'wuhan'
                       ? 'Địa điểm kiểm định'
-                      : 'Đối tác trọng tâm'}
+                      : isBuiltInDossierId(effectiveDossierId)
+                      ? 'Đối tác trọng tâm'
+                      : 'Cấp quyền truy cập'}
                   </dt>
                   <dd className="font-medium text-[#C084FC] text-right text-xs sm:text-sm">
-                    {dossierId === 'blackshores'
+                    {effectiveDossierId === 'blackshores'
                       ? 'Tây Caroline · Stormy Seas 180 nm'
-                      : dossierId === 'public'
+                      : effectiveDossierId === 'public'
                       ? 'Minh Đình · Lập Pháp Viện (Thượng/Hạ)'
-                      : dossierId === 'wuhan'
+                      : effectiveDossierId === 'wuhan'
                       ? 'Cách Vũ Hán 37 km (Hồ Bắc)'
-                      : dossierId === 'gdr'
+                      : effectiveDossierId === 'gdr'
                       ? 'CHDC Đức (Thống nhất tại Berlin)'
-                      : 'Nhật Bản & Triều Tiên (Tự chủ)'}
+                      : effectiveDossierId === 'asia'
+                      ? 'Nhật Bản & Triều Tiên (Tự chủ)'
+                      : `Cấp ${bundle.minLevel}+ · Đồng bộ trực tuyến`}
                   </dd>
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {dossierId === 'blackshores'
+                    {effectiveDossierId === 'blackshores'
                       ? 'Mạng lưới bảo mật'
-                      : dossierId === 'public'
+                      : effectiveDossierId === 'public'
                       ? 'Tiền tệ & Dự trữ'
-                      : dossierId === 'wuhan'
+                      : effectiveDossierId === 'wuhan'
                       ? 'Hạng mục thanh tra'
-                      : 'Trục thách thức'}
+                      : isBuiltInDossierId(effectiveDossierId)
+                      ? 'Trục thách thức'
+                      : 'Biên tập & Đồng bộ'}
                   </dt>
                   <dd className="font-medium text-slate-100 text-right text-xs sm:text-sm">
-                    {dossierId === 'blackshores'
+                    {effectiveDossierId === 'blackshores'
                       ? 'Giao thức Bóng Tối 4 Lớp'
-                      : dossierId === 'public'
+                      : effectiveDossierId === 'public'
                       ? 'Hoàng Long Tệ · 4.161+ tấn vàng (IMF)'
-                      : dossierId === 'wuhan'
+                      : effectiveDossierId === 'wuhan'
                       ? 'Exosuit · Pin Niobium · KAN-SEN'
-                      : dossierId === 'gdr'
+                      : effectiveDossierId === 'gdr'
                       ? 'Quá cảnh Nga & Cổ chai Biển Nam'
-                      : 'Tân Liên Xô (Bắc) · Đông Dương (Nam)'}
+                      : effectiveDossierId === 'asia'
+                      ? 'Tân Liên Xô (Bắc) · Đông Dương (Nam)'
+                      : bundle.updatedByLabel ?? 'Cấp 4 · Empress'}
                   </dd>
                 </div>
               </dl>
@@ -728,7 +837,7 @@ export default function App() {
           </div>
 
           {/* 4-Column Full-Width Key Diagnostic Telemetry Strip */}
-          {dossierId === 'blackshores' ? (
+          {effectiveDossierId === 'blackshores' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
@@ -775,7 +884,7 @@ export default function App() {
                 </p>
               </div>
             </div>
-          ) : dossierId === 'public' ? (
+          ) : effectiveDossierId === 'public' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
@@ -822,7 +931,7 @@ export default function App() {
                 </p>
               </div>
             </div>
-          ) : dossierId === 'wuhan' ? (
+          ) : effectiveDossierId === 'wuhan' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
@@ -869,7 +978,7 @@ export default function App() {
                 </p>
               </div>
             </div>
-          ) : dossierId === 'gdr' ? (
+          ) : effectiveDossierId === 'gdr' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
@@ -916,7 +1025,7 @@ export default function App() {
                 </p>
               </div>
             </div>
-          ) : (
+          ) : effectiveDossierId === 'asia' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
@@ -963,10 +1072,49 @@ export default function App() {
                 </p>
               </div>
             </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">Cấp quyền Truy cập</p>
+                <p className="font-display text-xl font-semibold text-slate-50 mt-1.5">
+                  Cấp {bundle.minLevel}+
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  Hồ sơ Empress · Đồng bộ trực tuyến
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">Trụ cột / Chủ thể</p>
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#C084FC] mt-1.5">
+                  {bundle.actors.length} hạng mục
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  Cập nhật tức thời từ Empress Studio
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">Mục Đánh giá Chi tiết</p>
+                <p className="font-mono text-lg font-semibold tabular-nums text-slate-50 mt-1.5">
+                  {bundle.assessments.length} phần
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  {bundle.balance.length} dòng bảng đối chiếu
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">Khuyến cáo &amp; Quyết sách</p>
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#22D3EE] mt-1.5">
+                  {bundle.recommendations.length} khuyến cáo
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  {bundle.postures.length} phương án đại chiến lược
+                </p>
+              </div>
+            </div>
           )}
         </section>
 
-        {/* Interactive Theater Map or Facility / Public Profile Inspector Section */}
+        {/* Interactive Theater Map or Facility / Public Profile / Custom Inspector Section */}
         <section
           id="ban-do"
           className="space-y-6 border tinted-glass p-6 sm:p-8"
@@ -974,85 +1122,97 @@ export default function App() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="font-mono text-xs text-[#C084FC]">
-                {dossierId === 'blackshores'
+                {effectiveDossierId === 'blackshores'
                   ? 'Mặt cắt Địa chất Hai Tầng, Radar 180 Hải lý & Giao thức Bóng Tối 4 Lớp'
-                  : dossierId === 'public'
+                  : effectiveDossierId === 'public'
                   ? 'Niên giám Quốc gia, Cơ cấu Ngũ Viện 15 Bộ & Kho Vàng IMF'
-                  : dossierId === 'wuhan'
+                  : effectiveDossierId === 'wuhan'
                   ? 'Hồ sơ Thực địa & Kiểm định Hạng mục'
-                  : 'Phân tích Không gian Chiến lược'}
+                  : isBuiltInDossierId(effectiveDossierId)
+                  ? 'Phân tích Không gian Chiến lược'
+                  : 'Hồ sơ Chủ thể & Trụ cột Phân tích'}
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1">
-                {dossierId === 'blackshores'
+                {effectiveDossierId === 'blackshores'
                   ? 'Đặc khu Mật Hắc Hải Ngạn (黑海岸): Archipelago, Underground Region & Stormy Seas'
-                  : dossierId === 'public'
+                  : effectiveDossierId === 'public'
                   ? 'Thông tin Công khai Trung Hoa Đế quốc (Chinese Empire)'
-                  : dossierId === 'wuhan'
+                  : effectiveDossierId === 'wuhan'
                   ? 'Viện Nghiên cứu Robot học Quốc gia & Tiến độ Bốn Đề án'
-                  : dossierId === 'gdr'
+                  : effectiveDossierId === 'gdr'
                   ? 'Bản đồ Trục Âu – Á & Hành lang Nam Kinh – Berlin'
-                  : 'Bản đồ Thế trận & Động thái Các Chủ thể'}
+                  : effectiveDossierId === 'asia'
+                  ? 'Bản đồ Thế trận & Động thái Các Chủ thể'
+                  : bundle.catalogTitle}
               </h2>
             </div>
 
             {/* Accessible Actor / Program Quick-Selector */}
-            <div
-              className="flex flex-wrap items-center gap-1 p-1 border tinted-glass-deep rounded-xs"
-              role="tablist"
-              aria-label={
-                dossierId === 'blackshores'
-                  ? 'Chọn trụ cột đặc khu Hắc Hải Ngạn'
-                  : dossierId === 'public'
-                  ? 'Chọn trụ cột thông tin công khai'
-                  : dossierId === 'wuhan'
-                  ? 'Chọn đề án nghiên cứu'
-                  : 'Chọn chủ thể địa chính trị'
-              }
-            >
-              {bundle.actors.map((actor) => {
-                const active = actor.id === selectedActorId;
-                return (
-                  <button
-                    key={actor.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setSelectedActorId(actor.id)}
-                    className={`px-3 py-1.5 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs ${
-                      active
-                        ? 'bg-[#9333EA] text-[#FAF5FF]'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-[#131929]'
-                    }`}
-                  >
-                    {actor.shortName}
-                  </button>
-                );
-              })}
-            </div>
+            {bundle.actors.length > 0 && (
+              <div
+                className="flex flex-wrap items-center gap-1 p-1 border tinted-glass-deep rounded-xs"
+                role="tablist"
+                aria-label={
+                  effectiveDossierId === 'blackshores'
+                    ? 'Chọn trụ cột đặc khu Hắc Hải Ngạn'
+                    : effectiveDossierId === 'public'
+                    ? 'Chọn trụ cột thông tin công khai'
+                    : effectiveDossierId === 'wuhan'
+                    ? 'Chọn đề án nghiên cứu'
+                    : 'Chọn chủ thể địa chính trị'
+                }
+              >
+                {bundle.actors.map((actor) => {
+                  const active = actor.id === selectedActorId;
+                  return (
+                    <button
+                      key={actor.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setSelectedActorId(actor.id)}
+                      className={`px-3 py-1.5 font-sans text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs ${
+                        active
+                          ? 'bg-[#9333EA] text-[#FAF5FF]'
+                          : 'text-slate-400 hover:text-slate-100 hover:bg-[#131929]'
+                      }`}
+                    >
+                      {actor.shortName}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {dossierId === 'blackshores' ? (
+          {effectiveDossierId === 'blackshores' ? (
             <BlackShoresInspector
               pillars={bundle.actors}
               selectedId={selectedActorId}
               onSelect={setSelectedActorId}
             />
-          ) : dossierId === 'public' ? (
+          ) : effectiveDossierId === 'public' ? (
             <PublicProfilePanel
               pillars={bundle.actors}
               selectedId={selectedActorId}
               onSelect={setSelectedActorId}
             />
-          ) : dossierId === 'wuhan' ? (
+          ) : effectiveDossierId === 'wuhan' ? (
             <FacilityInspector
               programs={bundle.actors}
               selectedId={selectedActorId}
               onSelect={setSelectedActorId}
             />
-          ) : (
+          ) : effectiveDossierId === 'gdr' || effectiveDossierId === 'asia' ? (
             <StrategicMap
-              variant={dossierId === 'gdr' ? 'eurasia' : 'asia'}
+              variant={effectiveDossierId === 'gdr' ? 'eurasia' : 'asia'}
               actors={bundle.actors}
+              selectedId={selectedActorId}
+              onSelect={setSelectedActorId}
+            />
+          ) : (
+            <CustomDossierPillarsPanel
+              pillars={bundle.actors}
               selectedId={selectedActorId}
               onSelect={setSelectedActorId}
             />
@@ -1060,7 +1220,7 @@ export default function App() {
         </section>
 
         {/* Dedicated Top Secret Section for KAN-SEN Prototype Imagery */}
-        {dossierId === 'wuhan' && <KansenClassifiedSection />}
+        {effectiveDossierId === 'wuhan' && <KansenClassifiedSection />}
 
         {/* Long-form Intelligence Assessment Sections */}
         <section
@@ -1072,15 +1232,17 @@ export default function App() {
               Phần I · Đánh giá Tình hình Hiện tại
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1 text-balance">
-              {dossierId === 'blackshores'
+              {effectiveDossierId === 'blackshores'
                 ? 'Hắc Hải Ngạn (黑海岸): Stormy Seas 180 Hải lý, Lịch sử 1698–1965 & Phòng vệ 4 Lớp'
-                : dossierId === 'public'
+                : effectiveDossierId === 'public'
                 ? 'Hồ sơ Công khai: Ngũ Viện Minh Đình, Kinh tế 49,26T PPP & Kho Vàng 4.161+ Tấn'
-                : dossierId === 'wuhan'
+                : effectiveDossierId === 'wuhan'
                 ? 'Kiểm định Kỹ thuật tại Tổ hợp Cách Vũ Hán 37 km (09/03/2023)'
-                : dossierId === 'gdr'
+                : effectiveDossierId === 'gdr'
                 ? 'Đánh giá Quan hệ Chiến lược Toàn diện Trung Hoa – CHDC Đức'
-                : 'Giải phẫu Khủng hoảng Đồng minh và Thế Gọng kìm QTCS'}
+                : effectiveDossierId === 'asia'
+                ? 'Giải phẫu Khủng hoảng Đồng minh và Thế Gọng kìm QTCS'
+                : `Phân tích Chi tiết · ${bundle.catalogTitle}`}
             </h2>
           </div>
 
@@ -1131,22 +1293,24 @@ export default function App() {
           <div className="pt-8 border-t border-[#242D42] space-y-4">
             <div>
               <h3 className="font-display text-xl font-semibold text-slate-50">
-                {dossierId === 'blackshores'
+                {effectiveDossierId === 'blackshores'
                   ? 'Bảng Kiểm toán Địa vật lý, Tổ hợp Hai Tầng & Giao thức Bóng Tối [REDACTED]'
-                  : dossierId === 'public'
+                  : effectiveDossierId === 'public'
                   ? 'Bảng Tổng hợp Chỉ số Công khai Quốc gia Trung Hoa Đế quốc'
-                  : dossierId === 'wuhan'
+                  : effectiveDossierId === 'wuhan'
                   ? 'Bảng Tổng hợp Mức độ Sẵn sàng Sản xuất & Rủi ro Kỹ thuật'
                   : 'Bảng Cân đối Tương quan Lực lượng & Xu hướng Chuyển dịch'}
               </h3>
               <p className="font-sans text-xs text-slate-400 mt-1">
-                {dossierId === 'blackshores'
+                {effectiveDossierId === 'blackshores'
                   ? 'Hồ sơ Niêm phong Bộ An ninh Đế Quốc · Ngày lập [██/██/████ · REDACTED] · Tọa độ Tây Caroline'
-                  : dossierId === 'public'
+                  : effectiveDossierId === 'public'
                   ? 'Niên giám Công khai Chính thức Minh Đình · CST (UTC+8) · +86 · ISO CN · .cn / .中国 / .中國 / .hk'
-                  : dossierId === 'wuhan'
+                  : effectiveDossierId === 'wuhan'
                   ? 'Dữ liệu kiểm định của Amethyst General Intelligence System tại cơ sở Vũ Hán ngày 09/03/2023'
-                  : 'Dữ liệu tổng hợp của Amethyst General Intelligence System tính đến tháng 12 năm 2022'}
+                  : isBuiltInDossierId(effectiveDossierId)
+                  ? 'Dữ liệu tổng hợp của Amethyst General Intelligence System tính đến tháng 12 năm 2022'
+                  : `Dữ liệu tổng hợp đồng bộ trực tuyến bởi ${bundle.updatedByLabel ?? 'Cấp 4 Empress'}`}
               </p>
             </div>
 
@@ -1154,7 +1318,7 @@ export default function App() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-white/12 tinted-glass-deep font-sans text-xs font-semibold text-slate-300">
-                    {dossierId === 'blackshores' ? (
+                    {effectiveDossierId === 'blackshores' ? (
                       <>
                         <th className="py-3 px-4">Hạng mục Đặc khu</th>
                         <th className="py-3 px-4">Thông số / Tọa độ</th>
@@ -1163,7 +1327,7 @@ export default function App() {
                         <th className="py-3 px-4">Trạng thái / Rủi ro</th>
                         <th className="py-3 px-4">Ưu tiên Bảo mật</th>
                       </>
-                    ) : dossierId === 'public' ? (
+                    ) : effectiveDossierId === 'public' ? (
                       <>
                         <th className="py-3 px-4">Hạng mục Công khai</th>
                         <th className="py-3 px-4">Thông số Chính thức</th>
@@ -1172,7 +1336,7 @@ export default function App() {
                         <th className="py-3 px-4">Trạng thái / Biến số</th>
                         <th className="py-3 px-4">Định hướng Công báo</th>
                       </>
-                    ) : dossierId === 'wuhan' ? (
+                    ) : effectiveDossierId === 'wuhan' ? (
                       <>
                         <th className="py-3 px-4">Hạng mục / Đề án</th>
                         <th className="py-3 px-4">Trình độ Công nghệ</th>
@@ -1183,9 +1347,9 @@ export default function App() {
                       </>
                     ) : (
                       <>
-                        <th className="py-3 px-4">Chủ thể</th>
+                        <th className="py-3 px-4">Chủ thể / Hạng mục</th>
                         <th className="py-3 px-4">Thế trận Hiện tại</th>
-                        <th className="py-3 px-4">Chỉ số Quân sự</th>
+                        <th className="py-3 px-4">Chỉ số Quân sự / Quy mô</th>
                         <th className="py-3 px-4">Đòn bẩy Kinh tế</th>
                         <th className="py-3 px-4">Nguy cơ Chuyển dịch</th>
                         <th className="py-3 px-4">Đánh giá Ưu tiên</th>
@@ -1194,8 +1358,8 @@ export default function App() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/10 font-sans text-sm">
-                  {bundle.balance.map((row) => (
-                    <tr key={row.actor} className="hover:bg-white/[0.04] transition-colors">
+                  {bundle.balance.map((row, rIdx) => (
+                    <tr key={`${row.actor}-${rIdx}`} className="hover:bg-white/[0.04] transition-colors">
                       <td className="py-3.5 px-4 font-medium text-slate-100 whitespace-nowrap">
                         {row.actor}
                       </td>
@@ -1229,15 +1393,17 @@ export default function App() {
                 Phần II · Khuyến cáo Hành động Cần thiết
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1">
-                {dossierId === 'blackshores'
+                {effectiveDossierId === 'blackshores'
                   ? 'Khuyến cáo Bảo toàn Vỏ bọc 1952, Tối ưu Giao thức Bóng Tối & Hạ tầng Ngầm U-01..U-04'
-                  : dossierId === 'public'
+                  : effectiveDossierId === 'public'
                   ? 'Khuyến cáo Điều phối Ngũ Viện, Đệm Vàng +15% & Nâng HDI Vượt 0,910'
-                  : dossierId === 'wuhan'
+                  : effectiveDossierId === 'wuhan'
                   ? 'Lộ trình Sản xuất Exoskeleton, Pin Niobium & KAN-SEN'
-                  : dossierId === 'gdr'
+                  : effectiveDossierId === 'gdr'
                   ? 'Lộ trình Giữ vững & Nâng cấp Trục Nam Kinh – Berlin'
-                  : 'Lộ trình Hành động Phá vây cho Đế chế Trung Hoa'}
+                  : effectiveDossierId === 'asia'
+                  ? 'Lộ trình Hành động Phá vây cho Đế chế Trung Hoa'
+                  : `Khuyến cáo Chiến lược · ${bundle.catalogTitle}`}
               </h2>
             </div>
 
@@ -1323,152 +1489,158 @@ export default function App() {
           </div>
 
           {/* Interactive Grand Strategy Decision Matrix */}
-          <div className="pt-8 border-t border-[#242D42] space-y-6">
-            <div>
-              <p className="font-mono text-xs text-[#C084FC]">
-                Mô phỏng Quyết sách Ngự lâm
-              </p>
-              <h3 className="font-display text-2xl font-semibold text-slate-50 mt-1">
-                {dossierId === 'blackshores'
-                  ? 'So sánh Ba Phương án Bảo mật & Vận hành Đặc khu Hắc Hải Ngạn'
-                  : dossierId === 'public'
-                  ? 'So sánh Ba Phương án Quản trị Ngũ Viện & Điều hành Kho Vàng 4.161+ Tấn'
-                  : dossierId === 'wuhan'
-                  ? 'So sánh Ba Phương án Phân bổ Ngân sách Viện Vũ Hán'
-                  : dossierId === 'gdr'
-                  ? 'So sánh Ba Phương án Điều hành Quan hệ Nam Kinh – Berlin'
-                  : 'So sánh Ba Phương án Đại Chiến lược Tổng thể'}
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-              <div className="lg:col-span-5 flex flex-col gap-3">
-                {bundle.postures.map((posture) => {
-                  const isSelected = posture.id === selectedPostureId;
-                  return (
-                    <button
-                      key={posture.id}
-                      type="button"
-                      onClick={() => setSelectedPostureId(posture.id)}
-                      className={`text-left p-5 border transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'border-[#A855F7] bg-[#211A33]/75'
-                          : 'tinted-glass-sub hover:border-white/30 hover:bg-white/[0.06]'
-                      }`}
-                    >
-                      <p className="font-display text-lg font-semibold text-slate-50">
-                        {posture.name}
-                      </p>
-                      <p className="font-sans text-xs text-slate-400 mt-1.5 leading-relaxed">
-                        {posture.tagline}
-                      </p>
-                    </button>
-                  );
-                })}
+          {activePosture && (
+            <div className="pt-8 border-t border-[#242D42] space-y-6">
+              <div>
+                <p className="font-mono text-xs text-[#C084FC]">
+                  Mô phỏng Quyết sách Ngự lâm
+                </p>
+                <h3 className="font-display text-2xl font-semibold text-slate-50 mt-1">
+                  {effectiveDossierId === 'blackshores'
+                    ? 'So sánh Ba Phương án Bảo mật & Vận hành Đặc khu Hắc Hải Ngạn'
+                    : effectiveDossierId === 'public'
+                    ? 'So sánh Ba Phương án Quản trị Ngũ Viện & Điều hành Kho Vàng 4.161+ Tấn'
+                    : effectiveDossierId === 'wuhan'
+                    ? 'So sánh Ba Phương án Phân bổ Ngân sách Viện Vũ Hán'
+                    : effectiveDossierId === 'gdr'
+                    ? 'So sánh Ba Phương án Điều hành Quan hệ Nam Kinh – Berlin'
+                    : 'So sánh Phương án Đại Chiến lược Tổng thể'}
+                </h3>
               </div>
 
-              <div className="lg:col-span-7 border tinted-glass-sub p-6 flex flex-col justify-between space-y-6">
-                <div className="space-y-4">
-                  <div className="pb-3 border-b border-[#242D42]">
-                    <p className="font-mono text-xs text-[#C084FC] font-semibold">
-                      Dự báo Kết cục của Amethyst General Intelligence System
-                    </p>
-                    <h4 className="font-display text-2xl font-semibold text-slate-50 mt-1">
-                      {activePosture.name}
-                    </h4>
-                  </div>
-
-                  <p className="font-sans text-[15px] leading-relaxed text-slate-300">
-                    {activePosture.description}
-                  </p>
-
-                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
-                    <div className="border tinted-glass-deep p-3.5">
-                      <dt className="font-sans text-xs text-slate-400">
-                        {dossierId === 'blackshores'
-                          ? 'Độ Kín Bí mật & An ninh Vành đai'
-                          : dossierId === 'public'
-                          ? 'Chỉ số Phát triển & Bình đẳng'
-                          : dossierId === 'wuhan'
-                          ? 'Hiệu quả Trang bị Exoskeleton'
-                          : dossierId === 'gdr'
-                          ? 'Gắn kết với CHDC Đức'
-                          : 'Khả năng giữ chân Nhật Bản'}
-                      </dt>
-                      <dd className="font-mono text-sm font-semibold tabular-nums text-slate-100 mt-1">
-                        {activePosture.projectedOutcome.japanRetention}
-                      </dd>
-                    </div>
-                    <div className="border tinted-glass-deep p-3.5">
-                      <dt className="font-sans text-xs text-slate-400">
-                        {dossierId === 'blackshores'
-                          ? 'Tự chủ Năng lượng & Hậu cần Ngầm'
-                          : dossierId === 'public'
-                          ? 'Bản vị 28.100 CN¥ & Kho Vàng'
-                          : dossierId === 'wuhan'
-                          ? 'Tiến độ Pin Niobium & KAN-SEN'
-                          : dossierId === 'gdr'
-                          ? 'Tác động lên Sườn Tây Nga'
-                          : 'Khả năng giữ chân Triều Tiên'}
-                      </dt>
-                      <dd className="font-mono text-sm font-semibold tabular-nums text-[#C084FC] mt-1">
-                        {activePosture.projectedOutcome.dprkRetention}
-                      </dd>
-                    </div>
-                    <div className="border tinted-glass-deep p-3.5">
-                      <dt className="font-sans text-xs text-slate-400">
-                        {dossierId === 'blackshores'
-                          ? 'Nguy cơ Bị Lộ / Soi chiếu Ngoại quốc'
-                          : 'Nguy cơ Cô lập / Vòng vây QTCS'}
-                      </dt>
-                      <dd className="font-sans text-sm font-semibold text-[#FB7185] mt-1">
-                        {activePosture.projectedOutcome.encirclementRisk}
-                      </dd>
-                    </div>
-                    <div className="border tinted-glass-deep p-3.5">
-                      <dt className="font-sans text-xs text-slate-400">
-                        {dossierId === 'blackshores'
-                          ? 'Chi phí Vận hành & Ổn định Nhân sự'
-                          : 'Chi phí & Ma sát Nội trị'}
-                      </dt>
-                      <dd className="font-sans text-sm font-semibold text-slate-100 mt-1">
-                        {activePosture.projectedOutcome.domesticCost}
-                      </dd>
-                    </div>
-                  </dl>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+                <div className="lg:col-span-5 flex flex-col gap-3">
+                  {bundle.postures.map((posture) => {
+                    const isSelected = posture.id === activePosture.id;
+                    return (
+                      <button
+                        key={posture.id}
+                        type="button"
+                        onClick={() => setSelectedPostureId(posture.id)}
+                        className={`text-left p-5 border transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'border-[#A855F7] bg-[#211A33]/75'
+                            : 'tinted-glass-sub hover:border-white/30 hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        <p className="font-display text-lg font-semibold text-slate-50">
+                          {posture.name}
+                        </p>
+                        <p className="font-sans text-xs text-slate-400 mt-1.5 leading-relaxed">
+                          {posture.tagline}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div className="pt-4 border-t border-[#242D42] flex flex-wrap items-center justify-between gap-4">
-                  <div className="max-w-xl">
-                    <p className="font-mono text-xs font-semibold text-[#C084FC]">
-                      Tóm tắt Chỉ dụ Kiến nghị
+                <div className="lg:col-span-7 border tinted-glass-sub p-6 flex flex-col justify-between space-y-6">
+                  <div className="space-y-4">
+                    <div className="pb-3 border-b border-[#242D42]">
+                      <p className="font-mono text-xs text-[#C084FC] font-semibold">
+                        Dự báo Kết cục của Amethyst General Intelligence System
+                      </p>
+                      <h4 className="font-display text-2xl font-semibold text-slate-50 mt-1">
+                        {activePosture.name}
+                      </h4>
+                    </div>
+
+                    <p className="font-sans text-[15px] leading-relaxed text-slate-300">
+                      {activePosture.description}
                     </p>
-                    <p className="font-sans text-sm text-slate-200 mt-1 leading-relaxed">
-                      {activePosture.directiveSummary}
-                    </p>
+
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+                      <div className="border tinted-glass-deep p-3.5">
+                        <dt className="font-sans text-xs text-slate-400">
+                          {effectiveDossierId === 'blackshores'
+                            ? 'Độ Kín Bí mật & An ninh Vành đai'
+                            : effectiveDossierId === 'public'
+                            ? 'Chỉ số Phát triển & Bình đẳng'
+                            : effectiveDossierId === 'wuhan'
+                            ? 'Hiệu quả Trang bị Exoskeleton'
+                            : effectiveDossierId === 'gdr'
+                            ? 'Gắn kết với CHDC Đức'
+                            : effectiveDossierId === 'asia'
+                            ? 'Khả năng giữ chân Nhật Bản'
+                            : 'Tác động Đối tác & An ninh'}
+                        </dt>
+                        <dd className="font-mono text-sm font-semibold tabular-nums text-slate-100 mt-1">
+                          {activePosture.projectedOutcome.japanRetention}
+                        </dd>
+                      </div>
+                      <div className="border tinted-glass-deep p-3.5">
+                        <dt className="font-sans text-xs text-slate-400">
+                          {effectiveDossierId === 'blackshores'
+                            ? 'Tự chủ Năng lượng & Hậu cần Ngầm'
+                            : effectiveDossierId === 'public'
+                            ? 'Bản vị 28.100 CN¥ & Kho Vàng'
+                            : effectiveDossierId === 'wuhan'
+                            ? 'Tiến độ Pin Niobium & KAN-SEN'
+                            : effectiveDossierId === 'gdr'
+                            ? 'Tác động lên Sườn Tây Nga'
+                            : effectiveDossierId === 'asia'
+                            ? 'Khả năng giữ chân Triều Tiên'
+                            : 'Cân bằng Khu vực & Tự chủ'}
+                        </dt>
+                        <dd className="font-mono text-sm font-semibold tabular-nums text-[#C084FC] mt-1">
+                          {activePosture.projectedOutcome.dprkRetention}
+                        </dd>
+                      </div>
+                      <div className="border tinted-glass-deep p-3.5">
+                        <dt className="font-sans text-xs text-slate-400">
+                          {effectiveDossierId === 'blackshores'
+                            ? 'Nguy cơ Bị Lộ / Soi chiếu Ngoại quốc'
+                            : 'Nguy cơ Cô lập / Vòng vây QTCS'}
+                        </dt>
+                        <dd className="font-sans text-sm font-semibold text-[#FB7185] mt-1">
+                          {activePosture.projectedOutcome.encirclementRisk}
+                        </dd>
+                      </div>
+                      <div className="border tinted-glass-deep p-3.5">
+                        <dt className="font-sans text-xs text-slate-400">
+                          {effectiveDossierId === 'blackshores'
+                            ? 'Chi phí Vận hành & Ổn định Nhân sự'
+                            : 'Chi phí & Ma sát Nội trị'}
+                        </dt>
+                        <dd className="font-sans text-sm font-semibold text-slate-100 mt-1">
+                          {activePosture.projectedOutcome.domesticCost}
+                        </dd>
+                      </div>
+                    </dl>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0 no-print">
-                    <button
-                      type="button"
-                      onClick={handleDownloadDocx}
-                      disabled={exportingDocx}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 font-sans text-xs font-medium text-[#FAF5FF] bg-[#9333EA] hover:bg-[#7E22CE] transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs"
-                    >
-                      <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Tải Word (.docx)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleDownloadMarkdown}
-                      className="px-4 py-2 font-sans text-xs font-medium text-slate-200 border tinted-glass-deep hover:border-[#A855F7] hover:text-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs"
-                    >
-                      Tải Markdown (.md)
-                    </button>
+
+                  <div className="pt-4 border-t border-[#242D42] flex flex-wrap items-center justify-between gap-4">
+                    <div className="max-w-xl">
+                      <p className="font-mono text-xs font-semibold text-[#C084FC]">
+                        Tóm tắt Chỉ dụ Kiến nghị
+                      </p>
+                      <p className="font-sans text-sm text-slate-200 mt-1 leading-relaxed">
+                        {activePosture.directiveSummary}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 no-print">
+                      <button
+                        type="button"
+                        onClick={handleDownloadDocx}
+                        disabled={exportingDocx}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 font-sans text-xs font-medium text-[#FAF5FF] bg-[#9333EA] hover:bg-[#7E22CE] transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs"
+                      >
+                        <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Tải Word (.docx)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadMarkdown}
+                        className="px-4 py-2 font-sans text-xs font-medium text-slate-200 border tinted-glass-deep hover:border-[#A855F7] hover:text-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs"
+                      >
+                        Tải Markdown (.md)
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
+          )}
         </section>
       </main>
 
@@ -1483,10 +1655,39 @@ export default function App() {
               ? 'Hồ sơ Tối mật Bộ An ninh Đế Quốc · Đặc khu Hắc Hải Ngạn (黑海岸) · Giao thức Bóng Tối Cấp 4 · [REDACTED]'
               : effectiveDossierId === 'public'
               ? 'Công báo Chính thức Trung Hoa Đế quốc (Chinese Empire) · Thủ đô Minh Đình · .cn / .中国 / .中國 / .hk'
-              : 'Lưu hành nội bộ cho kịch bản địa chính trị Đế chế Trung Hoa (Kinh đô Nam Kinh · Hậu Nội chiến Mỹ 2022)'}
+              : isBuiltInDossierId(effectiveDossierId)
+              ? 'Lưu hành nội bộ cho kịch bản địa chính trị Đế chế Trung Hoa (Kinh đô Nam Kinh · Hậu Nội chiến Mỹ 2022)'
+              : `Hồ sơ mở rộng bởi Cấp 4 Empress · Đồng bộ trực tuyến trên Amethyst GIS`}
           </span>
         </div>
       </footer>
+
+      {/* Level 4 Empress Authoring Studio Modal */}
+      {session.canEdit && editorState && (
+        <EmpressEditorModal
+          initialDossier={editorState.dossier}
+          isCreatingNew={editorState.isCreatingNew}
+          accountLabel={session.accountName}
+          firebaseUser={firebaseUser}
+          isCloudAdmin={isCloudAdmin}
+          onClose={() => setEditorState(null)}
+          onSaved={(savedId) => {
+            setEditorState(null);
+            setDossierId(savedId);
+            showToast('Đã lưu và đồng bộ nội dung hồ sơ tới toàn bộ hệ thống.');
+          }}
+          onDeleted={(deletedId) => {
+            setEditorState(null);
+            if (!isBuiltInDossierId(deletedId)) {
+              const fallback = visibleDossiers.find((d) => d.id !== deletedId);
+              if (fallback) setDossierId(fallback.id);
+              showToast('Đã xóa hồ sơ khỏi hệ thống đồng bộ.');
+            } else {
+              showToast('Đã khôi phục hồ sơ về nguyên bản gốc toàn hệ thống.');
+            }
+          }}
+        />
+      )}
         </>
       )}
     </div>

@@ -834,7 +834,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
         <div
           role="dialog"
           aria-label="Danh sách nhạc nền và thêm link YouTube"
-          className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 border tinted-glass-popover p-4 space-y-4"
+          className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 border border-[#353B48] bg-[#14161B] opacity-100 shadow-2xl p-4 space-y-4"
         >
           <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-[#242D42]">
             <div>
@@ -882,14 +882,14 @@ export const CyberpunkAudioDeck: React.FC = () => {
           </div>
 
           {/* Track List */}
-          <ul className="divide-y divide-white/10 border tinted-glass-deep max-h-56 overflow-y-auto">
+          <ul className="divide-y divide-[#252A36] border border-[#2D3342] bg-[#1A1D24] max-h-56 overflow-y-auto">
             {playlist.map((track, idx) => {
               const isCurrent = idx === currentIndex;
               return (
                 <li
                   key={track.id}
                   className={`flex items-center justify-between gap-3 px-3 py-2.5 transition-colors ${
-                    isCurrent ? 'bg-[#161229]' : 'hover:bg-[#131929]/70'
+                    isCurrent ? 'bg-[#211A33]' : 'bg-[#1A1D24] hover:bg-[#232732]'
                   }`}
                 >
                   <button

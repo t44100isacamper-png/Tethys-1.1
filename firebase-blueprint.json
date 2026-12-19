@@ -1,0 +1,150 @@
+{
+  "entities": {
+    "DossierRecord": {
+      "title": "DossierRecord",
+      "description": "A synchronized intelligence dossier document (either an Empress override of a built-in dossier or a newly authored custom dossier).",
+      "type": "object",
+      "properties": {
+        "catalogTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Short dossier title displayed in the Pop-up Menu."
+        },
+        "catalogSubtitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280,
+          "description": "Short summary subtitle displayed below the title in the Pop-up Menu."
+        },
+        "minLevel": {
+          "type": "integer",
+          "enum": [1, 2, 3],
+          "description": "Minimum viewer clearance level required (1 = Public, 2 = Researcher, 3 = Administrator/Empress)."
+        },
+        "addedOrder": {
+          "type": "number",
+          "description": "Chronological ordering weight used to number dossiers starting from 01 per clearance tier."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "True if created by Level 4 Empress; false if overriding one of the 5 built-in dossiers."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Controls whether the dossier is visible to authorized readers."
+        },
+        "fileBase": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Sanitized filename base used for Word and Markdown exports."
+        },
+        "meta": {
+          "type": "object",
+          "description": "Header metadata fields (documentRef, classification, authority, codename, periodCovered, title, leadDeck)."
+        },
+        "actors": {
+          "type": "array",
+          "description": "Strategic actors, pillars, or R&D programs (max 20 entries)."
+        },
+        "assessments": {
+          "type": "array",
+          "description": "Long-form intelligence assessment sections (max 20 entries)."
+        },
+        "balance": {
+          "type": "array",
+          "description": "Comparative balance table rows (max 30 entries)."
+        },
+        "recommendations": {
+          "type": "array",
+          "description": "Actionable strategic recommendations (max 24 entries)."
+        },
+        "postures": {
+          "type": "array",
+          "description": "Grand strategy decision matrix postures (max 10 entries)."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the Empress administrator who saved this revision."
+        },
+        "updatedByLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable role label (e.g. Empress · arisialaurel0)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the Firestore dossier document was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest revision."
+        }
+      },
+      "required": [
+        "catalogTitle",
+        "catalogSubtitle",
+        "minLevel",
+        "addedOrder",
+        "isCustom",
+        "isPublished",
+        "fileBase",
+        "meta",
+        "actors",
+        "assessments",
+        "balance",
+        "recommendations",
+        "postures",
+        "updatedByUid",
+        "updatedByLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized Empress administrator UID record granting Firestore write access.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["empress"],
+          "description": "Explicit administrator role."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display label for the authorized admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["role", "label", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/dossiers/{dossierId}": {
+      "schema": {
+        "$ref": "#/entities/DossierRecord"
+      },
+      "description": "Published synchronized dossier overrides and custom Empress-authored dossiers."
+    },
+    "/admins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/AdminMember"
+      },
+      "description": "Verified Empress administrator UID allowlist."
+    }
+  }
+}

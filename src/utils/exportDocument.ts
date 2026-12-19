@@ -69,9 +69,11 @@ import {
 } from '../data/blackShoresData';
 import { MapActor } from '../components/StrategicMap';
 
-export type DossierId = 'blackshores' | 'asia' | 'gdr' | 'wuhan' | 'public';
+import type { ManagedDossier } from '../services/dossierStore';
 
-interface DossierBundle {
+export type DossierId = string;
+
+export interface DossierBundle {
   meta: typeof BRIEFING_META;
   actors: MapActor[];
   assessments: AssessmentSection[];
@@ -81,7 +83,19 @@ interface DossierBundle {
   fileBase: string;
 }
 
-export function getDossierBundle(dossierId: DossierId): DossierBundle {
+export function getDossierBundle(dossierOrId: DossierId | ManagedDossier): DossierBundle {
+  if (typeof dossierOrId !== 'string') {
+    return {
+      meta: dossierOrId.meta,
+      actors: dossierOrId.actors,
+      assessments: dossierOrId.assessments,
+      balance: dossierOrId.balance,
+      recommendations: dossierOrId.recommendations,
+      postures: dossierOrId.postures,
+      fileBase: dossierOrId.fileBase,
+    };
+  }
+  const dossierId = dossierOrId;
   if (dossierId === 'blackshores') {
     return {
       meta: BLACK_SHORES_META,
@@ -315,10 +329,11 @@ function makeCalloutBox(label: string, body: string): Table {
 }
 
 export async function exportToDocx(
-  dossierId: DossierId,
+  dossierOrId: DossierId | ManagedDossier,
   selectedPostureId: StrategicPosture['id']
 ): Promise<void> {
-  const bundle = getDossierBundle(dossierId);
+  const dossierId = typeof dossierOrId === 'string' ? dossierOrId : dossierOrId.id;
+  const bundle = getDossierBundle(dossierOrId);
   const activePosture =
     bundle.postures.find((p) => p.id === selectedPostureId) ?? bundle.postures[0];
 
@@ -382,12 +397,19 @@ export async function exportToDocx(
           ['Phân loại bảo mật', bundle.meta.classification],
           ['Trục thách thức', 'Quá cảnh Tân Liên Xô & Cổ chai Hàng hải Biển Nam'],
         ]
-      : [
+      : dossierId === 'asia'
+      ? [
           ['Hệ thống lập báo cáo', `${bundle.meta.codename} (-An Imperial General Intelligence System-)`],
           ['Trung tâm quyền lực', 'Triều đình Quân chủ Chuyên chế · Kinh đô Nam Kinh'],
           ['Phân loại bảo mật', bundle.meta.classification],
           ['Trọng tâm khủng hoảng', 'Nhật Bản & Triều Tiên (tự chủ) rã băng quan hệ với QTCS'],
           ['Trục áp lực QTCS', 'Tân Liên Xô (phía Bắc) · Liên bang Đông Dương (phía Nam)'],
+        ]
+      : [
+          ['Hệ thống lập báo cáo', `${bundle.meta.codename} (-An Imperial General Intelligence System-)`],
+          ['Cơ quan ban hành', bundle.meta.authority],
+          ['Phân loại bảo mật', bundle.meta.classification],
+          ['Thời kỳ / Bối cảnh', bundle.meta.periodCovered],
         ];
 
   children.push(
@@ -942,27 +964,29 @@ export async function exportToDocx(
   }
 
   // Phần V: Phương án Đại Chiến lược
-  children.push(
-    makeHairlineDivider(),
-    makeSectionKicker('Phần V · Quyết sách Ngự lâm Đề xuất'),
-    makeHeading1('Phương án Đại Chiến lược & So sánh Kịch bản'),
-    makeCalloutBox(
-      `Phương án đang chọn: ${activePosture.name}`,
-      `${activePosture.description}\n\nChỉ dụ kiến nghị: ${activePosture.directiveSummary}`
-    ),
-    new Paragraph({ spacing: { after: 120 } })
-  );
-
-  for (const posture of bundle.postures) {
+  if (activePosture) {
     children.push(
-      makeHeading2(posture.name),
-      makeBody(posture.tagline, { italic: true, after: 60 }),
-      makeBody(posture.description, { after: 60 }),
-      makeBullet(`Tác động đối tác trọng tâm: ${posture.projectedOutcome.japanRetention}`),
-      makeBullet(`Tác động cân bằng khu vực: ${posture.projectedOutcome.dprkRetention}`),
-      makeBullet(`Nguy cơ bị cô lập/bao vây: ${posture.projectedOutcome.encirclementRisk}`),
-      makeBullet(`Chi phí & ma sát nội trị: ${posture.projectedOutcome.domesticCost}`)
+      makeHairlineDivider(),
+      makeSectionKicker('Phần V · Quyết sách Ngự lâm Đề xuất'),
+      makeHeading1('Phương án Đại Chiến lược & So sánh Kịch bản'),
+      makeCalloutBox(
+        `Phương án đang chọn: ${activePosture.name}`,
+        `${activePosture.description}\n\nChỉ dụ kiến nghị: ${activePosture.directiveSummary}`
+      ),
+      new Paragraph({ spacing: { after: 120 } })
     );
+
+    for (const posture of bundle.postures) {
+      children.push(
+        makeHeading2(posture.name),
+        makeBody(posture.tagline, { italic: true, after: 60 }),
+        makeBody(posture.description, { after: 60 }),
+        makeBullet(`Tác động đối tác trọng tâm: ${posture.projectedOutcome.japanRetention}`),
+        makeBullet(`Tác động cân bằng khu vực: ${posture.projectedOutcome.dprkRetention}`),
+        makeBullet(`Nguy cơ bị cô lập/bao vây: ${posture.projectedOutcome.encirclementRisk}`),
+        makeBullet(`Chi phí & ma sát nội trị: ${posture.projectedOutcome.domesticCost}`)
+      );
+    }
   }
 
   const doc = new Document({
@@ -1038,10 +1062,11 @@ export async function exportToDocx(
 }
 
 export function buildMarkdownText(
-  dossierId: DossierId,
+  dossierOrId: DossierId | ManagedDossier,
   selectedPostureId: StrategicPosture['id']
 ): string {
-  const bundle = getDossierBundle(dossierId);
+  const dossierId = typeof dossierOrId === 'string' ? dossierOrId : dossierOrId.id;
+  const bundle = getDossierBundle(dossierOrId);
   const activePosture =
     bundle.postures.find((p) => p.id === selectedPostureId) ?? bundle.postures[0];
 
@@ -1210,34 +1235,36 @@ export function buildMarkdownText(
     lines.push('', `> **Đánh đổi & Kiểm soát Rủi ro:** ${rec.riskTradeoff}`, '');
   }
 
-  lines.push(
-    '---',
-    '',
-    '## Phần V. Phương án Đại Chiến lược Đề xuất',
-    '',
-    `### Phương án Đang Chọn: ${activePosture.name}`,
-    `*${activePosture.tagline}*`,
-    '',
-    activePosture.description,
-    '',
-    `- **Tác động đối tác trọng tâm:** ${activePosture.projectedOutcome.japanRetention}`,
-    `- **Tác động cân bằng khu vực:** ${activePosture.projectedOutcome.dprkRetention}`,
-    `- **Nguy cơ bị cô lập/bao vây:** ${activePosture.projectedOutcome.encirclementRisk}`,
-    `- **Chi phí & Ma sát nội trị:** ${activePosture.projectedOutcome.domesticCost}`,
-    '',
-    `> **Chỉ dụ Kiến nghị:** ${activePosture.directiveSummary}`,
-    ''
-  );
+  if (activePosture) {
+    lines.push(
+      '---',
+      '',
+      '## Phần V. Phương án Đại Chiến lược Đề xuất',
+      '',
+      `### Phương án Đang Chọn: ${activePosture.name}`,
+      `*${activePosture.tagline}*`,
+      '',
+      activePosture.description,
+      '',
+      `- **Tác động đối tác trọng tâm:** ${activePosture.projectedOutcome.japanRetention}`,
+      `- **Tác động cân bằng khu vực:** ${activePosture.projectedOutcome.dprkRetention}`,
+      `- **Nguy cơ bị cô lập/bao vây:** ${activePosture.projectedOutcome.encirclementRisk}`,
+      `- **Chi phí & Ma sát nội trị:** ${activePosture.projectedOutcome.domesticCost}`,
+      '',
+      `> **Chỉ dụ Kiến nghị:** ${activePosture.directiveSummary}`,
+      ''
+    );
+  }
 
   return lines.join('\n');
 }
 
 export function exportToMarkdown(
-  dossierId: DossierId,
+  dossierOrId: DossierId | ManagedDossier,
   selectedPostureId: StrategicPosture['id']
 ): void {
-  const bundle = getDossierBundle(dossierId);
-  const text = buildMarkdownText(dossierId, selectedPostureId);
+  const bundle = getDossierBundle(dossierOrId);
+  const text = buildMarkdownText(dossierOrId, selectedPostureId);
   const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
   triggerDownload(blob, `${bundle.fileBase}.md`);
 }

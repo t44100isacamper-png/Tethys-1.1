@@ -1,0 +1,199 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapOwner() {
+      return isSignedIn() && request.auth.token.email == 't44100isacamper@gmail.com';
+    }
+
+    function isEmpressAdmin() {
+      return isBootstrapOwner() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidDossierMeta(meta) {
+      return meta is map &&
+        meta.keys().hasAll([
+          'documentRef',
+          'classification',
+          'authority',
+          'codename',
+          'periodCovered',
+          'title',
+          'leadDeck'
+        ]) &&
+        meta.keys().hasOnly([
+          'documentRef',
+          'classification',
+          'authority',
+          'codename',
+          'periodCovered',
+          'title',
+          'leadDeck'
+        ]) &&
+        meta.documentRef is string && meta.documentRef.size() >= 1 && meta.documentRef.size() <= 120 &&
+        meta.classification is string && meta.classification.size() >= 1 && meta.classification.size() <= 180 &&
+        meta.authority is string && meta.authority.size() >= 1 && meta.authority.size() <= 180 &&
+        meta.codename is string && meta.codename.size() >= 1 && meta.codename.size() <= 120 &&
+        meta.periodCovered is string && meta.periodCovered.size() >= 1 && meta.periodCovered.size() <= 180 &&
+        meta.title is string && meta.title.size() >= 1 && meta.title.size() <= 260 &&
+        meta.leadDeck is string && meta.leadDeck.size() >= 1 && meta.leadDeck.size() <= 2500;
+    }
+
+    function isValidDossier(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'catalogTitle',
+          'catalogSubtitle',
+          'minLevel',
+          'addedOrder',
+          'isCustom',
+          'isPublished',
+          'fileBase',
+          'meta',
+          'actors',
+          'assessments',
+          'balance',
+          'recommendations',
+          'postures',
+          'updatedByUid',
+          'updatedByLabel',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'catalogTitle',
+          'catalogSubtitle',
+          'minLevel',
+          'addedOrder',
+          'isCustom',
+          'isPublished',
+          'fileBase',
+          'meta',
+          'actors',
+          'assessments',
+          'balance',
+          'recommendations',
+          'postures',
+          'updatedByUid',
+          'updatedByLabel',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.catalogTitle is string && data.catalogTitle.size() >= 1 && data.catalogTitle.size() <= 160 &&
+        data.catalogSubtitle is string && data.catalogSubtitle.size() >= 1 && data.catalogSubtitle.size() <= 280 &&
+        data.minLevel is int && data.minLevel >= 1 && data.minLevel <= 3 &&
+        data.addedOrder is number && data.addedOrder >= 1 &&
+        data.isCustom is bool &&
+        data.isPublished is bool &&
+        data.fileBase is string && data.fileBase.size() >= 1 && data.fileBase.size() <= 160 && data.fileBase.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidDossierMeta(data.meta) &&
+        data.actors is list && data.actors.size() <= 20 && (data.actors.size() == 0 || data.actors[0] is map) &&
+        data.assessments is list && data.assessments.size() <= 20 && (data.assessments.size() == 0 || data.assessments[0] is map) &&
+        data.balance is list && data.balance.size() <= 30 && (data.balance.size() == 0 || data.balance[0] is map) &&
+        data.recommendations is list && data.recommendations.size() <= 24 && (data.recommendations.size() == 0 || data.recommendations[0] is map) &&
+        data.postures is list && data.postures.size() <= 10 && (data.postures.size() == 0 || data.postures[0] is map) &&
+        data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 && data.updatedByUid == request.auth.uid &&
+        data.updatedByLabel is string && data.updatedByLabel.size() >= 1 && data.updatedByLabel.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMember(data) {
+      return data is map &&
+        data.keys().hasAll(['role', 'label', 'createdAt']) &&
+        data.keys().hasOnly(['role', 'label', 'createdAt']) &&
+        data.role is string && data.role == 'empress' &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection: Dossiers (Published Overrides & Empress-Authored Dossiers) ---
+    match /dossiers/{dossierId} {
+      // Published fictional dossiers contain zero PII; list queries must filter isPublished == true
+      allow get: if isValidId(dossierId) && (existing().isPublished == true || isEmpressAdmin());
+      allow list: if existing().isPublished == true || isEmpressAdmin();
+
+      // Create: Auth -> Static validation -> Role check (Denial-of-Wallet order)
+      allow create: if isSignedIn() &&
+        isValidId(dossierId) &&
+        isValidDossier(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isEmpressAdmin();
+
+      // Update: Begins with validation helper; enforces immutable fields and explicit allowlist
+      allow update: if isValidDossier(incoming()) &&
+        isSignedIn() &&
+        isValidId(dossierId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().isCustom == existing().isCustom &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'catalogTitle',
+          'catalogSubtitle',
+          'minLevel',
+          'addedOrder',
+          'isPublished',
+          'fileBase',
+          'meta',
+          'actors',
+          'assessments',
+          'balance',
+          'recommendations',
+          'postures',
+          'updatedByUid',
+          'updatedByLabel',
+          'updatedAt'
+        ]) &&
+        isEmpressAdmin();
+
+      // Delete: Empress only (no incoming() access)
+      allow delete: if isSignedIn() && isValidId(dossierId) && isEmpressAdmin();
+    }
+
+    // --- Collection: Authorized Empress Administrators ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isBootstrapOwner());
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(adminUid) &&
+        isValidAdminMember(incoming()) &&
+        incoming().createdAt == request.time &&
+        isBootstrapOwner();
+
+      allow update: if isValidAdminMember(incoming()) &&
+        isSignedIn() &&
+        isValidId(adminUid) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['label']) &&
+        isBootstrapOwner();
+
+      allow delete: if isSignedIn() && isValidId(adminUid) && isBootstrapOwner();
+    }
+  }
+}
