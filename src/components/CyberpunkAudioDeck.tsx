@@ -623,7 +623,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
       </div>
 
       {/* Cyberpunk Audio Deck Shell */}
-      <div className="cyber-clip-deck border border-[#2E3A59] bg-[#0B101D] px-3 py-1.5 shadow-[inset_0_1px_0_rgba(192,132,252,0.18)]">
+      <div className="cyber-clip-deck border tinted-glass-sub px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
         <div className="flex items-center gap-2.5 sm:gap-3">
           {/* Cyberpunk Transport Cluster: Prev / Play / Next */}
           <div className="flex items-center gap-1.5 shrink-0">
@@ -834,7 +834,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
         <div
           role="dialog"
           aria-label="Danh sách nhạc nền và thêm link YouTube"
-          className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 border border-[#3B4766] bg-[#0B101D] shadow-2xl p-4 space-y-4"
+          className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 border tinted-glass-popover p-4 space-y-4"
         >
           <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-[#242D42]">
             <div>
@@ -882,7 +882,7 @@ export const CyberpunkAudioDeck: React.FC = () => {
           </div>
 
           {/* Track List */}
-          <ul className="divide-y divide-[#1E2638] border border-[#242D42] bg-[#07090F] max-h-56 overflow-y-auto">
+          <ul className="divide-y divide-white/10 border tinted-glass-deep max-h-56 overflow-y-auto">
             {playlist.map((track, idx) => {
               const isCurrent = idx === currentIndex;
               return (

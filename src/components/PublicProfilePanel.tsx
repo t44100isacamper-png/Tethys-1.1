@@ -61,7 +61,7 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
       {/* Row 1: Sovereign Portrait + State Leadership + Gold Standard & IMF Reserve Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Left Column: Emperor Trần Chiêu Khiên Portrait & Leadership Hierarchy */}
-        <div className="lg:col-span-5 flex flex-col justify-between border border-[#242D42] bg-[#0D111C] p-5 space-y-5">
+        <div className="lg:col-span-5 flex flex-col justify-between border tinted-glass-sub p-5 space-y-5">
           <div>
             <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#242D42]">
               <div>
@@ -109,7 +109,7 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
             <p className="font-mono text-xs font-semibold text-slate-300">
               Hệ thống Lãnh đạo Đỉnh Triều đình Minh Đình
             </p>
-            <div className="divide-y divide-[#1E2638] border border-[#242D42] bg-[#07090F] px-3.5">
+            <div className="divide-y divide-white/10 border tinted-glass-deep px-3.5">
               {STATE_LEADERSHIP.map((role) => (
                 <div key={role.title} className="py-2.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -131,7 +131,7 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
         </div>
 
         {/* Right Column: Official Public State Fact Sheet + Gold Reserve Calculator */}
-        <div className="lg:col-span-7 flex flex-col justify-between border border-[#242D42] bg-[#0D111C] p-6 space-y-6">
+        <div className="lg:col-span-7 flex flex-col justify-between border tinted-glass-sub p-6 space-y-6">
           <div className="space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#242D42]">
               <div>
@@ -149,7 +149,7 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
 
             {/* Category Filter Segmented Control */}
             <div
-              className="flex flex-wrap items-center gap-1 p-1 bg-[#07090F] border border-[#242D42] rounded-xs"
+              className="flex flex-wrap items-center gap-1 p-1 border tinted-glass-deep rounded-xs"
               role="tablist"
               aria-label="Lọc nhóm thông số công khai"
             >
@@ -198,12 +198,12 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
           </div>
 
           {/* Interactive Gold Standard Parity & IMF Gold Reserve Inspector */}
-          <div className="border border-[#242D42] bg-[#131929] p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#242D42]">
+          <div className="border tinted-glass-deep p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/12">
               <p className="font-mono text-xs font-semibold text-slate-200">
                 Bản vị Vàng Hoàng Long Tệ (28.100 CN¥/oz) &amp; Dự trữ Vàng Quốc gia
               </p>
-              <div className="flex items-center gap-1 p-0.5 bg-[#07090F] border border-[#242D42] rounded-xs">
+              <div className="flex items-center gap-1 p-0.5 border tinted-glass-deep rounded-xs">
                 <button
                   type="button"
                   onClick={() => setReserveScenario('imf')}
@@ -230,19 +230,19 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-sans">
-              <div className="bg-[#0D111C] border border-[#242D42] p-3">
+              <div className="border tinted-glass-sub p-3">
                 <span className="text-slate-400 block">Tổng lượng Vàng Kho</span>
                 <span className="font-mono text-sm font-semibold tabular-nums text-slate-50 mt-0.5 block">
                   {activeTonnes.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tấn
                 </span>
               </div>
-              <div className="bg-[#0D111C] border border-[#242D42] p-3">
+              <div className="border tinted-glass-sub p-3">
                 <span className="text-slate-400 block">Quy đổi Troy Ounce</span>
                 <span className="font-mono text-sm font-semibold tabular-nums text-slate-50 mt-0.5 block">
                   {(activeOunces / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} triệu oz
                 </span>
               </div>
-              <div className="bg-[#0D111C] border border-[#242D42] p-3">
+              <div className="border tinted-glass-sub p-3">
                 <span className="text-slate-400 block">Bảo chứng CN¥ Trực tiếp</span>
                 <span className="font-mono text-sm font-semibold tabular-nums text-[#C084FC] mt-0.5 block">
                   ~{activeBackingBillionCny.toLocaleString('vi-VN', { maximumFractionDigits: 0 })} tỷ CN¥
@@ -265,7 +265,7 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
                   step="0.5"
                   value={ouncesInput}
                   onChange={(e) => setOuncesInput(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-[#2E3954] bg-[#07090F] font-mono text-sm tabular-nums text-slate-50 focus:outline-none focus:border-[#A855F7] rounded-xs"
+                  className="w-full px-3 py-1.5 border border-white/18 bg-[#14161B]/80 font-mono text-sm tabular-nums text-slate-50 focus:outline-none focus:border-[#A855F7] rounded-xs"
                 />
               </div>
               <div>
@@ -291,7 +291,7 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
       {/* Row 2: Selected Pillar Deep Read + Five Yuan (Ngũ Viện) + 4 Admin Tiers + Special Agencies */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Selected Pillar Deep Read */}
-        <div className="lg:col-span-5 flex flex-col justify-between border border-[#242D42] bg-[#0D111C] p-6">
+        <div className="lg:col-span-5 flex flex-col justify-between border tinted-glass-sub p-6">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-sans text-slate-400 pb-3 border-b border-[#1E2638]">
               <span className="font-medium text-slate-200">{selectedPillar.bloc}</span>
@@ -332,7 +332,7 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
             </div>
           </div>
 
-          <div className="mt-6 border border-[#242D42] bg-[#131929] p-4 space-y-3">
+          <div className="mt-6 border tinted-glass-deep p-4 space-y-3">
             <div>
               <p className="font-mono text-xs font-semibold text-[#C084FC]">
                 Ý nghĩa Hiến định &amp; Thực lực Quốc gia
@@ -359,9 +359,9 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
         </div>
 
         {/* Ngũ Viện, 4 Cấp Hành chính & Cơ quan Đặc biệt */}
-        <div className="lg:col-span-7 flex flex-col justify-between border border-[#242D42] bg-[#0D111C] p-6 space-y-6">
+        <div className="lg:col-span-7 flex flex-col justify-between border tinted-glass-sub p-6 space-y-6">
           <div className="space-y-4">
-            <div className="pb-3 border-b border-[#242D42]">
+            <div className="pb-3 border-b border-white/12">
               <p className="font-mono text-xs text-[#C084FC]">
                 Cơ cấu Quyền lực Hiến định
               </p>
@@ -374,7 +374,7 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
               {FIVE_YUAN_ORGANS.map((yuan) => (
                 <div
                   key={yuan.index}
-                  className="border border-[#242D42] bg-[#131929] p-3.5"
+                  className="border tinted-glass-deep p-3.5"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="font-display text-sm font-semibold text-slate-100">
@@ -404,7 +404,7 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
               <p className="font-mono text-xs font-semibold text-slate-300">
                 4 Cấp Hành chính Dọc
               </p>
-              <div className="divide-y divide-[#1E2638] border border-[#242D42] bg-[#07090F]">
+              <div className="divide-y divide-white/10 border tinted-glass-deep">
                 {ADMIN_TIERS.map((tier) => (
                   <div key={tier.unit} className="p-3">
                     <div className="flex items-baseline justify-between gap-2">
@@ -431,7 +431,7 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
                 {SPECIAL_AGENCIES.map((agency) => (
                   <div
                     key={agency.name}
-                    className="border border-[#242D42] bg-[#131929] p-3.5"
+                    className="border tinted-glass-deep p-3.5"
                   >
                     <p className="font-mono text-[11px] font-semibold text-[#C084FC]">
                       {agency.status}
@@ -451,7 +451,7 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
       </div>
 
       {/* Row 3: All 15 Core Ministries Directory */}
-      <div className="border border-[#242D42] bg-[#0D111C] p-6 space-y-4">
+      <div className="border tinted-glass-sub p-6 space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#242D42]">
           <div>
             <p className="font-mono text-xs text-slate-400">
@@ -470,7 +470,7 @@ export const PublicProfilePanel: React.FC<PublicProfilePanelProps> = ({
           {CORE_MINISTRIES.map((min) => (
             <div
               key={min.index}
-              className="border border-[#242D42] bg-[#131929] p-3.5"
+              className="border tinted-glass-deep p-3.5"
             >
               <div className="flex items-baseline gap-2">
                 <span className="font-mono text-xs font-semibold text-[#C084FC] tabular-nums">

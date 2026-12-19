@@ -8,6 +8,7 @@ import {
   Menu,
   X,
   FolderOpen,
+  DoorOpen,
 } from 'lucide-react';
 import {
   HorizonId,
@@ -21,6 +22,11 @@ import { BlackShoresInspector } from './components/BlackShoresInspector';
 import { CyberpunkAudioDeck } from './components/CyberpunkAudioDeck';
 import { WeatherTelemetryWidget } from './components/WeatherTelemetryWidget';
 import {
+  AccessLevel,
+  AccessSession,
+  LoginWelcomeOverlay,
+} from './components/LoginWelcomeOverlay';
+import {
   buildMarkdownText,
   DossierId,
   exportToDocx,
@@ -28,43 +34,60 @@ import {
   getDossierBundle,
 } from './utils/exportDocument';
 
-const DOSSIER_CATALOG: {
+interface ChronologicalDossierItem {
   id: DossierId;
-  code: string;
+  addedOrder: number;
+  minLevel: AccessLevel;
   title: string;
   subtitle: string;
-}[] = [
+}
+
+// Chronological order of addition to the archive (earliest = 1, latest = 5)
+const DOSSIER_CATALOG: ChronologicalDossierItem[] = [
   {
-    id: 'blackshores',
-    code: '05',
-    title: 'Hắc Hải Ngạn [REDACTED]',
-    subtitle: 'Stormy Seas 180 nm · Tổ hợp 2 tầng · Giao thức Bóng Tối 4 lớp',
-  },
-  {
-    id: 'public',
-    code: '04',
-    title: 'Công khai Trung Hoa Đế quốc',
-    subtitle: 'Niên giám Minh Đình · Ngũ Viện 15 Bộ · Bản vị vàng 28.100 CN¥',
-  },
-  {
-    id: 'wuhan',
-    code: '03',
-    title: 'Viện Robot Vũ Hán (09/03/2023)',
-    subtitle: 'Exoskeleton · Armed Exosuit · Pin Niobium · Dự án KAN-SEN',
+    id: 'asia',
+    addedOrder: 1,
+    minLevel: 2,
+    title: 'Đông Á (Nhật – Triều & QTCS)',
+    subtitle: 'Khủng hoảng đồng minh hậu 2022 · Thế gọng kìm Tây Thái Bình Dương',
   },
   {
     id: 'gdr',
-    code: '02',
+    addedOrder: 2,
+    minLevel: 2,
     title: 'Trung Hoa – CHDC Đức',
     subtitle: 'Trục chiến lược Nam Kinh – Berlin · Hành lang Âu – Á',
   },
   {
-    id: 'asia',
-    code: '01',
-    title: 'Đông Á (Nhật – Triều & QTCS)',
-    subtitle: 'Khủng hoảng đồng minh hậu 2022 · Thế gọng kìm Tây Thái Bình Dương',
+    id: 'wuhan',
+    addedOrder: 3,
+    minLevel: 3,
+    title: 'Viện Robot Vũ Hán (09/03/2023)',
+    subtitle: 'Exoskeleton · Armed Exosuit · Pin Niobium · Dự án KAN-SEN',
+  },
+  {
+    id: 'public',
+    addedOrder: 4,
+    minLevel: 1,
+    title: 'Công khai Trung Hoa Đế quốc',
+    subtitle: 'Niên giám Minh Đình · Ngũ Viện 15 Bộ · Bản vị vàng 28.100 CN¥',
+  },
+  {
+    id: 'blackshores',
+    addedOrder: 5,
+    minLevel: 3,
+    title: 'Hắc Hải Ngạn [REDACTED]',
+    subtitle: 'Stormy Seas 180 nm · Tổ hợp 2 tầng · Giao thức Bóng Tối 4 lớp',
   },
 ];
+
+function getDefaultActorForDossier(id: DossierId): string {
+  if (id === 'blackshores') return 'stormy-seas';
+  if (id === 'public') return 'constitution';
+  if (id === 'wuhan') return 'exoskeleton';
+  if (id === 'gdr') return 'gdr';
+  return 'japan';
+}
 
 const HORIZON_FILTERS: { id: HorizonId | 'all'; label: string }[] = [
   { id: 'all', label: 'Tất cả lộ trình' },
@@ -75,8 +98,10 @@ const HORIZON_FILTERS: { id: HorizonId | 'all'; label: string }[] = [
 ];
 
 export default function App() {
-  const [dossierId, setDossierId] = useState<DossierId>('blackshores');
-  const [selectedActorId, setSelectedActorId] = useState<string>('stormy-seas');
+  // Always starts unauthenticated on page load / refresh
+  const [session, setSession] = useState<AccessSession | null>(null);
+  const [dossierId, setDossierId] = useState<DossierId>('public');
+  const [selectedActorId, setSelectedActorId] = useState<string>('constitution');
   const [horizonFilter, setHorizonFilter] = useState<HorizonId | 'all'>('all');
   const [selectedPostureId, setSelectedPostureId] =
     useState<StrategicPosture['id']>('wedge');
@@ -107,28 +132,58 @@ export default function App() {
     };
   }, [isMenuOpen]);
 
-  const bundle = useMemo(() => getDossierBundle(dossierId), [dossierId]);
+  // Filter dossiers by clearance level and re-number chronologically starting from 01
+  const visibleDossiers = useMemo(() => {
+    if (!session) return [];
+    return DOSSIER_CATALOG.filter((item) => item.minLevel <= session.level)
+      .sort((a, b) => a.addedOrder - b.addedOrder)
+      .map((item, idx) => ({
+        ...item,
+        displayCode: String(idx + 1).padStart(2, '0'),
+      }));
+  }, [session]);
+
+  const activeDossierEntry =
+    visibleDossiers.find((item) => item.id === dossierId) ?? visibleDossiers[0] ?? null;
+
+  const effectiveDossierId: DossierId = activeDossierEntry?.id ?? 'public';
+  const totalVisibleCode = String(visibleDossiers.length).padStart(2, '0');
+
+  const bundle = useMemo(
+    () => getDossierBundle(effectiveDossierId),
+    [effectiveDossierId]
+  );
+
+  const handleLoginSuccess = (nextSession: AccessSession) => {
+    const allowed = DOSSIER_CATALOG.filter((item) => item.minLevel <= nextSession.level).sort(
+      (a, b) => a.addedOrder - b.addedOrder
+    );
+    const earliest = allowed[0];
+    setSession(nextSession);
+    if (earliest) {
+      setDossierId(earliest.id);
+      setSelectedActorId(getDefaultActorForDossier(earliest.id));
+    }
+    setHorizonFilter('all');
+    setSelectedPostureId('wedge');
+    setIsMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLogout = () => {
+    setSession(null);
+    setIsMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleSwitchDossier = (nextId: DossierId) => {
+    if (!visibleDossiers.some((item) => item.id === nextId)) return;
     setDossierId(nextId);
     setHorizonFilter('all');
     setSelectedPostureId('wedge');
     setIsMenuOpen(false);
-    if (nextId === 'blackshores') {
-      setSelectedActorId('stormy-seas');
-    } else if (nextId === 'public') {
-      setSelectedActorId('constitution');
-    } else if (nextId === 'wuhan') {
-      setSelectedActorId('exoskeleton');
-    } else if (nextId === 'gdr') {
-      setSelectedActorId('gdr');
-    } else {
-      setSelectedActorId('japan');
-    }
+    setSelectedActorId(getDefaultActorForDossier(nextId));
   };
-
-  const activeDossierEntry =
-    DOSSIER_CATALOG.find((item) => item.id === dossierId) ?? DOSSIER_CATALOG[0];
 
   const filteredRecommendations = useMemo(() => {
     if (horizonFilter === 'all') return bundle.recommendations;
@@ -144,7 +199,7 @@ export default function App() {
 
   const handleCopyReport = async () => {
     try {
-      const text = buildMarkdownText(dossierId, selectedPostureId);
+      const text = buildMarkdownText(effectiveDossierId, selectedPostureId);
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
@@ -157,14 +212,14 @@ export default function App() {
     if (exportingDocx) return;
     setExportingDocx(true);
     try {
-      await exportToDocx(dossierId, selectedPostureId);
+      await exportToDocx(effectiveDossierId, selectedPostureId);
     } finally {
       setExportingDocx(false);
     }
   };
 
   const handleDownloadMarkdown = () => {
-    exportToMarkdown(dossierId, selectedPostureId);
+    exportToMarkdown(effectiveDossierId, selectedPostureId);
   };
 
   const handlePrint = () => {
@@ -172,40 +227,73 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#07090F] text-slate-200">
+    <div className="relative min-h-screen bg-[#07090F] text-slate-200 isolate">
+      {/* Fixed Vertical Background Artwork (Strictly Behind Content · Opacity 60%) */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden no-print"
+      >
+        <img
+          src="/assets/aistudio/blackshores_bg_vertical.png"
+          alt=""
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover object-[50%_35%] opacity-60"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#07090F]/45 via-[#07090F]/20 to-[#07090F]/55" />
+      </div>
+
       {/* Expanded Top Heading Bar with Integrated Cyberpunk Audio Deck & Pop-up Menu */}
-      <header className="sticky top-0 z-30 bg-[#07090F]/95 backdrop-blur-md border-b border-[#242D42]">
+      <header className="sticky top-0 z-30 bg-[#14161B]/82 backdrop-blur-md border-b border-white/12">
         <div
           ref={menuContainerRef}
           className="relative max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 lg:gap-6"
         >
-          {/* Left Zone: Brand Wordmark + Mobile Menu Button */}
+          {/* Left Zone: 2-Line Brand Wordmark + Mobile Actions */}
           <div className="flex items-center justify-between gap-4 shrink-0">
             <a
               href="#top"
-              className="font-display text-sm sm:text-base font-semibold tracking-wide text-slate-50 hover:text-[#C084FC] transition-colors whitespace-nowrap shrink-0 truncate max-w-[240px] sm:max-w-none"
+              className="group flex flex-col leading-[1.15] shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE]"
             >
-              Amethyst General Intelligence System
+              <span className="font-display text-base sm:text-lg font-bold tracking-wide text-slate-50 group-hover:text-[#C084FC] transition-colors whitespace-nowrap">
+                Amethyst
+              </span>
+              <span className="font-display text-[11px] sm:text-xs font-medium tracking-[0.06em] text-slate-300 group-hover:text-slate-100 transition-colors whitespace-nowrap">
+                General Intelligence System
+              </span>
             </a>
 
-            <button
-              type="button"
-              onClick={() => setIsMenuOpen((prev) => !prev)}
-              aria-expanded={isMenuOpen}
-              aria-label="Mở menu chọn hồ sơ và công cụ"
-              className={`cyber-clip-btn lg:hidden inline-flex items-center gap-2 px-3.5 py-1.5 border font-display text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE] ${
-                isMenuOpen
-                  ? 'border-[#22D3EE] bg-[#161229] text-[#22D3EE]'
-                  : 'border-[#A855F7] bg-[#1A1330] text-[#FAF5FF] hover:bg-[#9333EA]'
-              }`}
-            >
-              {isMenuOpen ? (
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <Menu className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-              <span>Menu · {activeDossierEntry.code}</span>
-            </button>
+            {session && activeDossierEntry && (
+              <div className="flex lg:hidden items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsMenuOpen((prev) => !prev)}
+                  aria-expanded={isMenuOpen}
+                  aria-label="Mở menu chọn hồ sơ và công cụ"
+                  className={`cyber-clip-btn inline-flex items-center gap-2 px-3 py-1.5 border font-display text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE] ${
+                    isMenuOpen
+                      ? 'border-[#22D3EE] bg-[#161229] text-[#22D3EE]'
+                      : 'border-[#A855F7] bg-[#1A1330] text-[#FAF5FF] hover:bg-[#9333EA]'
+                  }`}
+                >
+                  {isMenuOpen ? (
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  ) : (
+                    <Menu className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>Menu · {activeDossierEntry.displayCode}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  aria-label="Đăng xuất về màn hình đăng nhập"
+                  title="Đăng xuất về màn hình đăng nhập"
+                  className="cyber-clip-btn w-8 h-8 inline-flex items-center justify-center border border-white/20 bg-[#1B1D24]/80 text-slate-200 hover:border-[#FB7185] hover:text-[#FB7185] hover:bg-[#2B1420]/80 transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FB7185]"
+                >
+                  <DoorOpen className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Center Zone: Interactive Cyberpunk Background Soundtrack Player */}
@@ -213,45 +301,59 @@ export default function App() {
             <CyberpunkAudioDeck />
           </div>
 
-          {/* Right Zone: Desktop Pop-up Menu Button */}
-          <div className="hidden lg:flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsMenuOpen((prev) => !prev)}
-              aria-expanded={isMenuOpen}
-              aria-label="Mở menu chọn hồ sơ, điều hướng và xuất văn bản"
-              className={`cyber-clip-btn inline-flex items-center gap-2.5 px-4 py-2 border font-display text-xs font-semibold tracking-wide transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE] ${
-                isMenuOpen
-                  ? 'border-[#22D3EE] bg-[#112233] text-[#22D3EE]'
-                  : 'border-[#A855F7] bg-[#1A1330] text-[#FAF5FF] hover:bg-[#9333EA]'
-              }`}
-            >
-              {isMenuOpen ? (
-                <X className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <Menu className="w-4 h-4" aria-hidden="true" />
-              )}
-              <span>Menu Hồ sơ</span>
-              <span className="font-mono text-[11px] text-[#22D3EE] tabular-nums">
-                {activeDossierEntry.code}/05
-              </span>
-            </button>
-          </div>
+          {/* Right Zone: Desktop Pop-up Menu Button + Door Logout Icon */}
+          {session && activeDossierEntry ? (
+            <div className="hidden lg:flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsMenuOpen((prev) => !prev)}
+                aria-expanded={isMenuOpen}
+                aria-label="Mở menu chọn hồ sơ, điều hướng và xuất văn bản"
+                className={`cyber-clip-btn inline-flex items-center gap-2.5 px-4 py-2 border font-display text-xs font-semibold tracking-wide transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE] ${
+                  isMenuOpen
+                    ? 'border-[#22D3EE] bg-[#112233] text-[#22D3EE]'
+                    : 'border-[#A855F7] bg-[#1A1330] text-[#FAF5FF] hover:bg-[#9333EA]'
+                }`}
+              >
+                {isMenuOpen ? (
+                  <X className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Menu className="w-4 h-4" aria-hidden="true" />
+                )}
+                <span>Menu Hồ sơ</span>
+                <span className="font-mono text-[11px] text-[#22D3EE] tabular-nums">
+                  {activeDossierEntry.displayCode}/{totalVisibleCode}
+                </span>
+              </button>
 
-          {/* Pop-up System Menu: 5 Dossiers + Section Navigation + Exports */}
-          {isMenuOpen && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Đăng xuất về màn hình đăng nhập"
+                title="Đăng xuất về màn hình đăng nhập"
+                className="cyber-clip-btn w-9 h-9 inline-flex items-center justify-center border border-white/20 bg-[#1B1D24]/80 text-slate-200 hover:border-[#FB7185] hover:text-[#FB7185] hover:bg-[#2B1420]/80 transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FB7185]"
+              >
+                <DoorOpen className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <div className="hidden lg:block w-[176px] shrink-0" aria-hidden="true" />
+          )}
+
+          {/* Pop-up System Menu: Filtered Dossiers + Section Navigation + Exports */}
+          {session && activeDossierEntry && isMenuOpen && (
             <div
               role="dialog"
               aria-label="Menu chọn hồ sơ và công cụ hệ thống"
-              className="absolute right-4 sm:right-6 lg:right-8 top-[calc(100%+8px)] z-50 w-[calc(100vw-2rem)] sm:w-[440px] border border-[#3B4766] bg-[#0B101D] shadow-2xl p-5 space-y-5"
+              className="absolute right-4 sm:right-6 lg:right-8 top-[calc(100%+8px)] z-50 w-[calc(100vw-2rem)] sm:w-[440px] border tinted-glass-popover p-5 space-y-5"
             >
-              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#242D42]">
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/12">
                 <div>
                   <p className="font-display text-sm font-semibold text-slate-50">
                     Kho Lưu trữ Hồ sơ Hoàng gia
                   </p>
                   <p className="font-mono text-[11px] text-[#C084FC] mt-0.5">
-                    Amethyst General Intelligence System · 05 Hồ sơ
+                    {session.roleLabel} · {totalVisibleCode} Hồ sơ được cấp quyền
                   </p>
                 </div>
                 <button
@@ -264,14 +366,18 @@ export default function App() {
                 </button>
               </div>
 
-              {/* 1. Dossier Switcher (Moved from main body) */}
+              {/* 1. Clearance-Filtered Chronological Dossier Switcher */}
               <div className="space-y-2">
                 <p className="font-mono text-[11px] text-slate-400">
-                  Chọn hồ sơ để truy xuất
+                  Chọn hồ sơ để truy xuất (theo thứ tự thời gian)
                 </p>
-                <div className="space-y-1.5" role="menu" aria-label="Danh sách 5 hồ sơ">
-                  {DOSSIER_CATALOG.map((item) => {
-                    const active = item.id === dossierId;
+                <div
+                  className="space-y-1.5"
+                  role="menu"
+                  aria-label="Danh sách hồ sơ được cấp quyền"
+                >
+                  {visibleDossiers.map((item) => {
+                    const active = item.id === effectiveDossierId;
                     return (
                       <button
                         key={item.id}
@@ -281,8 +387,8 @@ export default function App() {
                         onClick={() => handleSwitchDossier(item.id)}
                         className={`w-full text-left px-3 py-2.5 border transition-colors cursor-pointer flex items-start gap-3 ${
                           active
-                            ? 'border-[#22D3EE] bg-[#161229]'
-                            : 'border-[#202940] bg-[#07090F] hover:border-[#A855F7] hover:bg-[#131929]'
+                            ? 'border-[#22D3EE] bg-[#1D1B2A]/85'
+                            : 'tinted-glass-deep hover:border-[#A855F7] hover:bg-white/[0.06]'
                         }`}
                       >
                         <span
@@ -290,7 +396,7 @@ export default function App() {
                             active ? 'text-[#22D3EE]' : 'text-[#C084FC]'
                           }`}
                         >
-                          {item.code}
+                          {item.displayCode}
                         </span>
                         <div className="min-w-0 flex-1">
                           <p
@@ -298,7 +404,7 @@ export default function App() {
                               active ? 'text-slate-50' : 'text-slate-200'
                             }`}
                           >
-                            Hồ sơ {item.code} · {item.title}
+                            Hồ sơ {item.displayCode} · {item.title}
                           </p>
                           <p className="font-sans text-[11px] text-slate-400 mt-0.5 truncate">
                             {item.subtitle}
@@ -319,14 +425,14 @@ export default function App() {
                   <a
                     href="#tong-quan"
                     onClick={() => setIsMenuOpen(false)}
-                    className="px-3 py-2 border border-[#202940] bg-[#07090F] text-slate-300 hover:border-[#A855F7] hover:text-slate-50 transition-colors"
+                    className="px-3 py-2 border tinted-glass-deep text-slate-300 hover:border-[#A855F7] hover:text-slate-50 transition-colors"
                   >
                     Tổng quan
                   </a>
                   <a
                     href="#ban-do"
                     onClick={() => setIsMenuOpen(false)}
-                    className="px-3 py-2 border border-[#202940] bg-[#07090F] text-slate-300 hover:border-[#A855F7] hover:text-slate-50 transition-colors"
+                    className="px-3 py-2 border tinted-glass-deep text-slate-300 hover:border-[#A855F7] hover:text-slate-50 transition-colors"
                   >
                     {dossierId === 'blackshores'
                       ? 'Sơ đồ 2 Tầng & Bóng Tối'
@@ -339,14 +445,14 @@ export default function App() {
                   <a
                     href="#danh-gia"
                     onClick={() => setIsMenuOpen(false)}
-                    className="px-3 py-2 border border-[#202940] bg-[#07090F] text-slate-300 hover:border-[#A855F7] hover:text-slate-50 transition-colors"
+                    className="px-3 py-2 border tinted-glass-deep text-slate-300 hover:border-[#A855F7] hover:text-slate-50 transition-colors"
                   >
                     Đánh giá chi tiết
                   </a>
                   <a
                     href="#khuyen-cao"
                     onClick={() => setIsMenuOpen(false)}
-                    className="px-3 py-2 border border-[#202940] bg-[#07090F] text-slate-300 hover:border-[#A855F7] hover:text-slate-50 transition-colors"
+                    className="px-3 py-2 border tinted-glass-deep text-slate-300 hover:border-[#A855F7] hover:text-slate-50 transition-colors"
                   >
                     Khuyến cáo &amp; Quyết sách
                   </a>
@@ -377,7 +483,7 @@ export default function App() {
                       setIsMenuOpen(false);
                       handleDownloadMarkdown();
                     }}
-                    className="cyber-clip-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#2E3954] bg-[#131929] hover:border-[#22D3EE] hover:text-slate-50 font-sans text-xs font-medium text-slate-200 transition-colors whitespace-nowrap cursor-pointer"
+                    className="cyber-clip-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 border tinted-glass-deep hover:border-[#22D3EE] hover:text-slate-50 font-sans text-xs font-medium text-slate-200 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Markdown (.md)</span>
@@ -385,7 +491,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleCopyReport}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#242D42] bg-[#07090F] hover:border-[#A855F7] font-sans text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border tinted-glass-deep hover:border-[#A855F7] font-sans text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     {copied ? (
                       <>
@@ -405,7 +511,7 @@ export default function App() {
                       setIsMenuOpen(false);
                       handlePrint();
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#242D42] bg-[#07090F] hover:border-[#A855F7] font-sans text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border tinted-glass-deep hover:border-[#A855F7] font-sans text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>In / Lưu PDF</span>
@@ -417,38 +523,50 @@ export default function App() {
         </div>
       </header>
 
-      <main id="top" className="max-w-6xl mx-auto px-6 py-10 space-y-20">
-        {/* Imperial General Intelligence Identity Banner & Live Weather Telemetry */}
-        <div className="border border-[#242D42] bg-[#0D111C] cyber-grid-surface p-6 space-y-5 no-print">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="space-y-1.5">
-              <p className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-slate-50 leading-tight">
-                Amethyst General Intelligence System
-              </p>
-              <p className="font-mono text-xs sm:text-sm tracking-[0.18em] text-[#C084FC] font-medium">
-                -An Imperial General Intelligence System-
-              </p>
+      {!session || !activeDossierEntry ? (
+        <LoginWelcomeOverlay onLoginSuccess={handleLoginSuccess} />
+      ) : (
+        <>
+          <main id="top" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-12">
+            {/* Imperial General Intelligence Identity Banner & Live Weather Telemetry */}
+            <div className="border tinted-glass cyber-grid-surface p-6 space-y-5 no-print">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-slate-50 leading-none">
+                    Amethyst
+                  </p>
+                  <p className="font-display text-lg sm:text-xl font-semibold tracking-wider text-slate-200 leading-tight">
+                    General Intelligence System
+                  </p>
+                  <p className="font-mono text-xs sm:text-sm tracking-[0.18em] text-[#C084FC] font-medium pt-0.5">
+                    -An Imperial General Intelligence System-
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsMenuOpen(true)}
+                  className="cyber-clip-btn inline-flex items-center gap-2 px-3.5 py-2 border tinted-glass-deep hover:border-[#22D3EE] text-left transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <FolderOpen className="w-3.5 h-3.5 text-[#22D3EE]" aria-hidden="true" />
+                  <span className="font-mono text-xs text-slate-200 tabular-nums">
+                    Đang mở: Hồ sơ {activeDossierEntry.displayCode}/{totalVisibleCode}
+                  </span>
+                  <span className="font-sans text-[11px] text-[#C084FC]">
+                    · {session.roleLabel}
+                  </span>
+                </button>
+              </div>
+
+              {/* Live Numeric + Horizontal Bar Weather Console with Fold-out City Selector */}
+              <WeatherTelemetryWidget />
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsMenuOpen(true)}
-              className="cyber-clip-btn inline-flex items-center gap-2 px-3.5 py-2 border border-[#2E3A59] bg-[#07090F] hover:border-[#22D3EE] text-left transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <FolderOpen className="w-3.5 h-3.5 text-[#22D3EE]" aria-hidden="true" />
-              <span className="font-mono text-xs text-slate-200">
-                Đang mở: Hồ sơ {activeDossierEntry.code}
-              </span>
-              <span className="font-sans text-[11px] text-[#C084FC]">· Đổi hồ sơ</span>
-            </button>
-          </div>
-
-          {/* Live Numeric + Horizontal Bar Weather Console with Fold-out City Selector */}
-          <WeatherTelemetryWidget />
-        </div>
-
         {/* Hero & Cyber-Analytical Dossier Lead */}
-        <section id="tong-quan" className="space-y-8">
+        <section
+          id="tong-quan"
+          className="space-y-8 border tinted-glass p-6 sm:p-8"
+        >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-slate-400 pb-4 border-b border-[#242D42]">
             <span className="font-semibold text-[#C084FC] tabular-nums">
               {bundle.meta.documentRef}
@@ -471,7 +589,7 @@ export default function App() {
             </div>
 
             {/* Technical Briefing Metadata Console */}
-            <aside className="lg:col-span-4 border border-[#242D42] bg-[#0D111C] p-6">
+            <aside className="lg:col-span-4 border tinted-glass-sub p-6">
               <h2 className="font-display text-sm font-semibold tracking-wider text-slate-100 pb-3 border-b border-[#242D42]">
                 {dossierId === 'blackshores'
                   ? 'Thông số Hồ sơ Tối mật Đặc khu'
@@ -574,7 +692,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleDownloadMarkdown}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#2E3954] bg-[#131929] hover:border-[#A855F7] hover:text-slate-50 font-sans text-xs font-medium text-slate-200 transition-colors whitespace-nowrap cursor-pointer rounded-xs"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border tinted-glass-deep hover:border-[#A855F7] hover:text-slate-50 font-sans text-xs font-medium text-slate-200 transition-colors whitespace-nowrap cursor-pointer rounded-xs"
                   >
                     <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Markdown (.md)</span>
@@ -582,7 +700,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleCopyReport}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#242D42] bg-[#07090F] hover:border-[#A855F7] font-sans text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer rounded-xs"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border tinted-glass-deep hover:border-[#A855F7] font-sans text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer rounded-xs"
                   >
                     {copied ? (
                       <>
@@ -599,7 +717,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handlePrint}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#242D42] bg-[#07090F] hover:border-[#A855F7] font-sans text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer rounded-xs"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border tinted-glass-deep hover:border-[#A855F7] font-sans text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors whitespace-nowrap cursor-pointer rounded-xs"
                   >
                     <Printer className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>In / Lưu PDF</span>
@@ -611,7 +729,7 @@ export default function App() {
 
           {/* 4-Column Full-Width Key Diagnostic Telemetry Strip */}
           {dossierId === 'blackshores' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#242D42] divide-y sm:divide-y-0 sm:divide-x divide-[#242D42] bg-[#0D111C]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
                   Tọa độ Tây Caroline
@@ -658,7 +776,7 @@ export default function App() {
               </div>
             </div>
           ) : dossierId === 'public' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#242D42] divide-y sm:divide-y-0 sm:divide-x divide-[#242D42] bg-[#0D111C]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
                   Quốc hiệu &amp; Nguyên thủ
@@ -705,7 +823,7 @@ export default function App() {
               </div>
             </div>
           ) : dossierId === 'wuhan' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#242D42] divide-y sm:divide-y-0 sm:divide-x divide-[#242D42] bg-[#0D111C]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
                   Combat Exoskeleton (Tăng cường lính)
@@ -752,7 +870,7 @@ export default function App() {
               </div>
             </div>
           ) : dossierId === 'gdr' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#242D42] divide-y sm:divide-y-0 sm:divide-x divide-[#242D42] bg-[#0D111C]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
                   Vai trò Chiến lược của Berlin
@@ -799,7 +917,7 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#242D42] divide-y sm:divide-y-0 sm:divide-x divide-[#242D42] bg-[#0D111C]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
                   Trạng thái Thái Bình Dương
@@ -849,7 +967,10 @@ export default function App() {
         </section>
 
         {/* Interactive Theater Map or Facility / Public Profile Inspector Section */}
-        <section id="ban-do" className="space-y-6 pt-6 border-t border-[#242D42]">
+        <section
+          id="ban-do"
+          className="space-y-6 border tinted-glass p-6 sm:p-8"
+        >
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="font-mono text-xs text-[#C084FC]">
@@ -876,7 +997,7 @@ export default function App() {
 
             {/* Accessible Actor / Program Quick-Selector */}
             <div
-              className="flex flex-wrap items-center gap-1 p-1 bg-[#0D111C] border border-[#242D42] rounded-xs"
+              className="flex flex-wrap items-center gap-1 p-1 border tinted-glass-deep rounded-xs"
               role="tablist"
               aria-label={
                 dossierId === 'blackshores'
@@ -942,7 +1063,10 @@ export default function App() {
         {dossierId === 'wuhan' && <KansenClassifiedSection />}
 
         {/* Long-form Intelligence Assessment Sections */}
-        <section id="danh-gia" className="space-y-12 pt-6 border-t border-[#242D42]">
+        <section
+          id="danh-gia"
+          className="space-y-12 border tinted-glass p-6 sm:p-8"
+        >
           <div className="max-w-3xl">
             <p className="font-mono text-xs text-[#C084FC]">
               Phần I · Đánh giá Tình hình Hiện tại
@@ -1026,10 +1150,10 @@ export default function App() {
               </p>
             </div>
 
-            <div className="overflow-x-auto border border-[#242D42] bg-[#0D111C]">
+            <div className="overflow-x-auto border tinted-glass-sub">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#242D42] bg-[#131929] font-sans text-xs font-semibold text-slate-300">
+                  <tr className="border-b border-white/12 tinted-glass-deep font-sans text-xs font-semibold text-slate-300">
                     {dossierId === 'blackshores' ? (
                       <>
                         <th className="py-3 px-4">Hạng mục Đặc khu</th>
@@ -1069,9 +1193,9 @@ export default function App() {
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1E2638] font-sans text-sm">
+                <tbody className="divide-y divide-white/10 font-sans text-sm">
                   {bundle.balance.map((row) => (
-                    <tr key={row.actor} className="hover:bg-[#131929]/70 transition-colors">
+                    <tr key={row.actor} className="hover:bg-white/[0.04] transition-colors">
                       <td className="py-3.5 px-4 font-medium text-slate-100 whitespace-nowrap">
                         {row.actor}
                       </td>
@@ -1095,7 +1219,10 @@ export default function App() {
         </section>
 
         {/* Actionable Recommendations Section */}
-        <section id="khuyen-cao" className="space-y-8 pt-6 border-t border-[#242D42]">
+        <section
+          id="khuyen-cao"
+          className="space-y-8 border tinted-glass p-6 sm:p-8"
+        >
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="font-mono text-xs text-[#C084FC]">
@@ -1115,7 +1242,7 @@ export default function App() {
             </div>
 
             {/* Horizon Filter Buttons */}
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#0D111C] border border-[#242D42] rounded-xs">
+            <div className="flex flex-wrap items-center gap-1 p-1 border tinted-glass-deep rounded-xs">
               {HORIZON_FILTERS.map((filter) => {
                 const active = horizonFilter === filter.id;
                 return (
@@ -1141,7 +1268,7 @@ export default function App() {
             {filteredRecommendations.map((rec) => (
               <div
                 key={rec.id}
-                className="flex flex-col justify-between border border-[#242D42] bg-[#0D111C] p-6 space-y-5"
+                className="flex flex-col justify-between border tinted-glass-sub p-6 space-y-5"
               >
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2 font-sans text-xs text-slate-400 pb-2.5 border-b border-[#1E2638]">
@@ -1183,7 +1310,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="border border-[#242D42] bg-[#131929] p-3.5">
+                <div className="border tinted-glass-deep p-3.5">
                   <p className="font-mono text-xs font-semibold text-[#C084FC]">
                     Đánh đổi &amp; Kiểm soát Rủi ro
                   </p>
@@ -1225,8 +1352,8 @@ export default function App() {
                       onClick={() => setSelectedPostureId(posture.id)}
                       className={`text-left p-5 border transition-colors cursor-pointer ${
                         isSelected
-                          ? 'border-[#A855F7] bg-[#161229]'
-                          : 'border-[#242D42] bg-[#0D111C] hover:border-[#3B4766] hover:bg-[#131929]'
+                          ? 'border-[#A855F7] bg-[#211A33]/75'
+                          : 'tinted-glass-sub hover:border-white/30 hover:bg-white/[0.06]'
                       }`}
                     >
                       <p className="font-display text-lg font-semibold text-slate-50">
@@ -1240,7 +1367,7 @@ export default function App() {
                 })}
               </div>
 
-              <div className="lg:col-span-7 border border-[#242D42] bg-[#0D111C] p-6 flex flex-col justify-between space-y-6">
+              <div className="lg:col-span-7 border tinted-glass-sub p-6 flex flex-col justify-between space-y-6">
                 <div className="space-y-4">
                   <div className="pb-3 border-b border-[#242D42]">
                     <p className="font-mono text-xs text-[#C084FC] font-semibold">
@@ -1256,7 +1383,7 @@ export default function App() {
                   </p>
 
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
-                    <div className="bg-[#131929] border border-[#242D42] p-3.5">
+                    <div className="border tinted-glass-deep p-3.5">
                       <dt className="font-sans text-xs text-slate-400">
                         {dossierId === 'blackshores'
                           ? 'Độ Kín Bí mật & An ninh Vành đai'
@@ -1272,7 +1399,7 @@ export default function App() {
                         {activePosture.projectedOutcome.japanRetention}
                       </dd>
                     </div>
-                    <div className="bg-[#131929] border border-[#242D42] p-3.5">
+                    <div className="border tinted-glass-deep p-3.5">
                       <dt className="font-sans text-xs text-slate-400">
                         {dossierId === 'blackshores'
                           ? 'Tự chủ Năng lượng & Hậu cần Ngầm'
@@ -1288,7 +1415,7 @@ export default function App() {
                         {activePosture.projectedOutcome.dprkRetention}
                       </dd>
                     </div>
-                    <div className="bg-[#131929] border border-[#242D42] p-3.5">
+                    <div className="border tinted-glass-deep p-3.5">
                       <dt className="font-sans text-xs text-slate-400">
                         {dossierId === 'blackshores'
                           ? 'Nguy cơ Bị Lộ / Soi chiếu Ngoại quốc'
@@ -1298,7 +1425,7 @@ export default function App() {
                         {activePosture.projectedOutcome.encirclementRisk}
                       </dd>
                     </div>
-                    <div className="bg-[#131929] border border-[#242D42] p-3.5">
+                    <div className="border tinted-glass-deep p-3.5">
                       <dt className="font-sans text-xs text-slate-400">
                         {dossierId === 'blackshores'
                           ? 'Chi phí Vận hành & Ổn định Nhân sự'
@@ -1333,7 +1460,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleDownloadMarkdown}
-                      className="px-4 py-2 font-sans text-xs font-medium text-slate-200 border border-[#2E3954] bg-[#131929] hover:border-[#A855F7] hover:text-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs"
+                      className="px-4 py-2 font-sans text-xs font-medium text-slate-200 border tinted-glass-deep hover:border-[#A855F7] hover:text-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-xs"
                     >
                       Tải Markdown (.md)
                     </button>
@@ -1346,20 +1473,22 @@ export default function App() {
       </main>
 
       {/* Quiet Archival Footer */}
-      <footer className="border-t border-[#242D42] bg-[#0D111C] mt-16">
+      <footer className="relative z-10 border-t tinted-glass mt-16">
         <div className="max-w-6xl mx-auto px-6 py-8 flex flex-wrap items-center justify-between gap-4 font-sans text-xs text-slate-400">
           <span>
-            Amethyst General Intelligence System (-An Imperial General Intelligence System-) · Hồ sơ {bundle.meta.documentRef}
+            Amethyst General Intelligence System (-An Imperial General Intelligence System-) · Hồ sơ {activeDossierEntry.displayCode}/{totalVisibleCode} · {bundle.meta.documentRef}
           </span>
           <span>
-            {dossierId === 'blackshores'
+            {effectiveDossierId === 'blackshores'
               ? 'Hồ sơ Tối mật Bộ An ninh Đế Quốc · Đặc khu Hắc Hải Ngạn (黑海岸) · Giao thức Bóng Tối Cấp 4 · [REDACTED]'
-              : dossierId === 'public'
+              : effectiveDossierId === 'public'
               ? 'Công báo Chính thức Trung Hoa Đế quốc (Chinese Empire) · Thủ đô Minh Đình · .cn / .中国 / .中國 / .hk'
               : 'Lưu hành nội bộ cho kịch bản địa chính trị Đế chế Trung Hoa (Kinh đô Nam Kinh · Hậu Nội chiến Mỹ 2022)'}
           </span>
         </div>
       </footer>
+        </>
+      )}
     </div>
   );
 }

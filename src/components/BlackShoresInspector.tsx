@@ -36,7 +36,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
       {/* Row 1: Dual-Mode Interactive Visual Stage + Selected Pillar Dossier */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Left Column: Dual-Mode Cross-Section / Stormy Seas 180-nm Radar */}
-        <div className="lg:col-span-7 flex flex-col justify-between border border-[#242D42] bg-[#0D111C] p-5 space-y-4">
+        <div className="lg:col-span-7 flex flex-col justify-between border tinted-glass-sub p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#242D42]">
             <div>
               <p className="font-mono text-xs text-[#C084FC]">
@@ -52,7 +52,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               {/* View Mode Switcher */}
               <div
-                className="flex items-center gap-1 p-1 bg-[#07090F] border border-[#242D42] rounded-xs"
+                className="flex items-center gap-1 p-1 border tinted-glass-deep rounded-xs"
                 role="tablist"
                 aria-label="Chọn góc nhìn sơ đồ Hắc Hải Ngạn"
               >
@@ -108,7 +108,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
           </div>
 
           {/* Interactive SVG Canvas */}
-          <div className="relative w-full aspect-[16/10] bg-[#07090F] border border-[#242D42] overflow-hidden">
+          <div className="relative w-full aspect-[16/10] border tinted-glass-deep overflow-hidden">
             {viewMode === 'cross-section' ? (
               <svg
                 viewBox="0 0 800 500"
@@ -361,7 +361,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
 
           {/* Interactive Context Footer inside Visual Stage */}
           {viewMode === 'cross-section' ? (
-            <div className="border border-[#242D42] bg-[#131929] p-4 space-y-2">
+            <div className="border tinted-glass-deep p-4 space-y-2">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-display text-sm font-semibold text-slate-50">
                   <span className="font-mono text-xs text-[#C084FC] mr-2">{activeSubsector.code}</span>
@@ -382,7 +382,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
               </div>
             </div>
           ) : (
-            <div className="border border-[#242D42] bg-[#131929] p-4 space-y-2">
+            <div className="border tinted-glass-deep p-4 space-y-2">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-display text-sm font-semibold text-slate-50">
                   <span className="font-mono text-xs text-[#C084FC] mr-2">{activeLayer.code}</span>
@@ -403,7 +403,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
         </div>
 
         {/* Right Column: Selected Pillar Deep Read */}
-        <div className="lg:col-span-5 flex flex-col justify-between border border-[#242D42] bg-[#0D111C] p-6">
+        <div className="lg:col-span-5 flex flex-col justify-between border tinted-glass-sub p-6">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-sans text-slate-400 pb-3 border-b border-[#1E2638]">
               <span className="font-medium text-slate-200">{selectedPillar.bloc}</span>
@@ -444,7 +444,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
             </div>
           </div>
 
-          <div className="mt-6 border border-[#242D42] bg-[#131929] p-4 space-y-2">
+          <div className="mt-6 border tinted-glass-deep p-4 space-y-2">
             <p className="font-mono text-xs font-semibold text-[#C084FC]">
               Giá trị Chiến lược cho Trung Hoa Đế Quốc
             </p>
@@ -458,7 +458,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
       {/* Row 2: 4-Layer Shadow Protocol Matrix + Underground Subsectors & Redacted Incident Logs */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Left: 4-Layer Shadow Protocol Interactive Matrix */}
-        <div className="lg:col-span-6 border border-[#242D42] bg-[#0D111C] p-6 space-y-4">
+        <div className="lg:col-span-6 border tinted-glass-sub p-6 space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#242D42]">
             <div>
               <p className="font-mono text-xs text-[#C084FC]">
@@ -486,8 +486,8 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
                   }}
                   className={`w-full text-left p-4 border transition-colors cursor-pointer ${
                     active
-                      ? 'border-[#A855F7] bg-[#161229]'
-                      : 'border-[#242D42] bg-[#131929] hover:border-[#3B4766]'
+                      ? 'border-[#A855F7] bg-[#211A33]/75'
+                      : 'tinted-glass-deep hover:border-white/30'
                   }`}
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -516,7 +516,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
         {/* Right: Underground Sub-Sectors + Classified Redacted Incident Logs */}
         <div className="lg:col-span-6 flex flex-col justify-between gap-6">
           {/* 4 Underground Sub-Sectors */}
-          <div className="border border-[#242D42] bg-[#0D111C] p-6 space-y-4">
+          <div className="border tinted-glass-sub p-6 space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#242D42]">
               <div>
                 <p className="font-mono text-xs text-[#C084FC]">
@@ -544,8 +544,8 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
                     }}
                     className={`text-left p-3.5 border transition-colors cursor-pointer ${
                       active
-                        ? 'border-[#A855F7] bg-[#161229]'
-                        : 'border-[#242D42] bg-[#131929] hover:border-[#3B4766]'
+                        ? 'border-[#A855F7] bg-[#211A33]/75'
+                        : 'tinted-glass-deep hover:border-white/30'
                     }`}
                   >
                     <div className="flex items-baseline justify-between gap-2">
@@ -569,7 +569,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
           </div>
 
           {/* Redacted Security Incident Logs */}
-          <div className="border border-[#521B32] bg-[#090810] p-6 space-y-4">
+          <div className="border !border-[#521B32] tinted-glass-sub p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#3A192A]">
               <div className="flex items-center gap-2 font-mono text-xs text-[#FB7185] font-semibold">
                 <Lock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -584,7 +584,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
               {CLASSIFIED_INCIDENTS.map((inc) => (
                 <div
                   key={inc.id}
-                  className="border border-[#2C2038] bg-[#0D101B] p-4 space-y-2"
+                  className="border !border-[#3A2233] tinted-glass-deep p-4 space-y-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
                     <span className="font-semibold text-[#FB7185]">{inc.id}</span>
@@ -620,7 +620,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
       </div>
 
       {/* Row 3: Historical Chronology Strip (1698 -> [REDACTED]) */}
-      <div className="border border-[#242D42] bg-[#0D111C] p-6 space-y-4">
+      <div className="border tinted-glass-sub p-6 space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#242D42]">
           <div>
             <p className="font-mono text-xs text-slate-400">
@@ -639,7 +639,7 @@ export const BlackShoresInspector: React.FC<BlackShoresInspectorProps> = ({
           {BLACK_SHORES_TIMELINE.map((entry) => (
             <div
               key={entry.era}
-              className="border border-[#242D42] bg-[#131929] p-4 flex flex-col justify-between space-y-2.5"
+              className="border tinted-glass-deep p-4 flex flex-col justify-between space-y-2.5"
             >
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">

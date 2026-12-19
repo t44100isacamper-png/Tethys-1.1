@@ -436,15 +436,15 @@ export const WeatherTelemetryWidget: React.FC = () => {
     : [];
 
   return (
-    <div className="w-full border border-[#242D42] bg-[#07090F]/90 p-4 space-y-3.5">
+    <div className="w-full border tinted-glass-deep p-4 space-y-3.5">
       {/* Top Row: Location Fold Trigger + Live Temp Numeric + Refresh */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#1E2638]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => setIsFoldOpen((prev) => !prev)}
             aria-expanded={isFoldOpen}
-            className="cyber-clip-btn inline-flex items-center gap-2 px-3 py-1.5 border border-[#2E3A59] bg-[#131929] hover:border-[#22D3EE] text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE]"
+            className="cyber-clip-btn inline-flex items-center gap-2 px-3 py-1.5 border border-white/18 bg-[#1E2128]/75 hover:border-[#22D3EE] text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE]"
             title="Mở menu gập chọn thành phố bất kỳ"
           >
             <MapPin className="w-3.5 h-3.5 text-[#22D3EE] shrink-0" aria-hidden="true" />
@@ -483,7 +483,7 @@ export const WeatherTelemetryWidget: React.FC = () => {
             disabled={loading}
             aria-label="Làm mới dữ liệu thời tiết"
             title="Làm mới dữ liệu thời tiết"
-            className="p-1.5 border border-[#242D42] bg-[#0D111C] text-slate-400 hover:border-[#A855F7] hover:text-[#C084FC] disabled:opacity-50 transition-colors cursor-pointer"
+            className="p-1.5 border border-white/15 bg-[#1C1F26]/70 text-slate-400 hover:border-[#A855F7] hover:text-[#C084FC] disabled:opacity-50 transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           </button>
@@ -529,7 +529,7 @@ export const WeatherTelemetryWidget: React.FC = () => {
                   </span>
                 </div>
                 <div
-                  className="relative h-2 w-full bg-[#131929] border border-[#202940] overflow-hidden"
+                  className="relative h-2 w-full bg-[#1C1F26]/80 border border-white/12 overflow-hidden"
                   role="progressbar"
                   aria-label={g.label}
                   aria-valuenow={Math.round(g.pct)}
@@ -590,8 +590,8 @@ export const WeatherTelemetryWidget: React.FC = () => {
                   onClick={() => handleSelectLocation(preset)}
                   className={`cyber-clip-btn px-3 py-1.5 font-sans text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'border-[#22D3EE] bg-[#161229] text-[#22D3EE]'
-                      : 'border-[#242D42] bg-[#0D111C] text-slate-300 hover:border-[#A855F7] hover:text-slate-50'
+                      ? 'border-[#22D3EE] bg-[#1E1B2E]/85 text-[#22D3EE]'
+                      : 'border-white/15 bg-[#1A1D24]/70 text-slate-300 hover:border-[#A855F7] hover:text-slate-50'
                   }`}
                 >
                   {preset.displayName}
@@ -613,7 +613,7 @@ export const WeatherTelemetryWidget: React.FC = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Nhập tên bất kỳ thành phố nào (VD: Minh Đình, Tara, Paris, Seoul, London...)"
                 aria-label="Tìm kiếm thành phố bất kỳ để lấy thời tiết"
-                className="w-full pl-9 pr-9 py-2 bg-[#0D111C] border border-[#2D3854] focus:border-[#22D3EE] focus:outline-none font-sans text-xs text-slate-100 placeholder:text-slate-500"
+                className="w-full pl-9 pr-9 py-2 bg-[#14161B]/80 border border-white/18 focus:border-[#22D3EE] focus:outline-none font-sans text-xs text-slate-100 placeholder:text-slate-500"
               />
               {searching && (
                 <Loader2
@@ -626,7 +626,7 @@ export const WeatherTelemetryWidget: React.FC = () => {
             {searchError && <p className="font-sans text-xs text-[#FB7185]">{searchError}</p>}
 
             {searchResults.length > 0 && (
-              <ul className="divide-y divide-[#1E2638] border border-[#242D42] bg-[#0D111C] max-h-44 overflow-y-auto">
+              <ul className="divide-y divide-white/10 border border-white/16 bg-[#14161B]/88 max-h-44 overflow-y-auto">
                 {searchResults.map((resLoc) => (
                   <li key={resLoc.id}>
                     <button

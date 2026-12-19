@@ -66,7 +66,7 @@ export const StrategicMap: React.FC<StrategicMapProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
       {/* Cyber-Cartographic Theater Map */}
-      <div className="lg:col-span-7 flex flex-col justify-between border border-[#242D42] bg-[#0D111C] p-5">
+      <div className="lg:col-span-7 flex flex-col justify-between border tinted-glass-sub p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#242D42]">
           <div>
             <p className="font-mono text-xs text-[#C084FC]">
@@ -85,7 +85,7 @@ export const StrategicMap: React.FC<StrategicMapProps> = ({
           </span>
         </div>
 
-        <div className="relative my-4 w-full aspect-[16/10] bg-[#07090F] border border-[#242D42] overflow-hidden">
+        <div className="relative my-4 w-full aspect-[16/10] border tinted-glass-deep overflow-hidden">
           {variant === 'asia' ? (
             <svg
               viewBox="0 0 800 500"
@@ -431,7 +431,7 @@ export const StrategicMap: React.FC<StrategicMapProps> = ({
       </div>
 
       {/* Selected Actor Intelligence Dossier Panel */}
-      <div className="lg:col-span-5 flex flex-col justify-between border border-[#242D42] bg-[#0D111C] p-6">
+      <div className="lg:col-span-5 flex flex-col justify-between border tinted-glass-sub p-6">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-sans text-slate-400 pb-3 border-b border-[#1E2638]">
             <span className="font-medium text-slate-200">{selectedActor.bloc}</span>
@@ -474,7 +474,7 @@ export const StrategicMap: React.FC<StrategicMapProps> = ({
           </div>
         </div>
 
-        <div className="mt-6 border border-[#242D42] bg-[#131929] p-4">
+        <div className="mt-6 border tinted-glass-deep p-4">
           <p className="font-mono text-xs font-semibold text-[#C084FC]">
             Đòn bẩy của Đế chế Trung Hoa (Nam Kinh)
           </p>

@@ -95,7 +95,7 @@ export const KansenClassifiedSection: React.FC = () => {
     <section
       id="tuyet-mat-kansen"
       aria-label="Hồ sơ ảnh tuyệt mật dự án KAN-SEN"
-      className="bg-[#090810] text-slate-100 border border-[#521B32] cyber-grid-surface p-6 sm:p-8 space-y-8"
+      className="tinted-glass !border-[#521B32] text-slate-100 border cyber-grid-surface p-6 sm:p-8 space-y-8"
     >
       {/* Top Secret Header Bar */}
       <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-[#3A192A]">
@@ -139,7 +139,7 @@ export const KansenClassifiedSection: React.FC = () => {
       {/* Main Classified Split Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Left Column: High-Contrast Classified Photographic Plate */}
-        <div className="lg:col-span-7 flex flex-col justify-between border border-[#2C2038] bg-[#07080F] p-5">
+        <div className="lg:col-span-7 flex flex-col justify-between border !border-[#3A2233] tinted-glass-sub p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#2C2038]">
             <span className="font-mono text-xs text-slate-400">
               Hình 2 · Ảnh Thực địa Nguyên mẫu KAN-SEN (09/03/2023)
@@ -198,11 +198,11 @@ export const KansenClassifiedSection: React.FC = () => {
         </div>
 
         {/* Right Column: Interactive Classified Technical Dossier */}
-        <div className="lg:col-span-5 flex flex-col justify-between border border-[#2C2038] bg-[#0D101B] p-6 space-y-6">
+        <div className="lg:col-span-5 flex flex-col justify-between border !border-[#3A2233] tinted-glass-sub p-6 space-y-6">
           <div className="space-y-4">
             {/* Subsystem Tab Selector */}
             <div
-              className="flex flex-wrap items-center gap-1 p-1 bg-[#07080F] border border-[#2C2038] rounded-xs"
+              className="flex flex-wrap items-center gap-1 p-1 border !border-[#3A2233] tinted-glass-deep rounded-xs"
               role="tablist"
               aria-label="Phân hệ kỹ thuật tuyệt mật KAN-SEN"
             >
@@ -257,7 +257,7 @@ export const KansenClassifiedSection: React.FC = () => {
             </dl>
           </div>
 
-          <div className="border border-[#521B32] bg-[#130D19] p-4 space-y-1.5">
+          <div className="border !border-[#521B32] tinted-glass-deep p-4 space-y-1.5">
             <p className="font-mono text-xs font-semibold text-[#FB7185]">
               Chỉ thị Bảo mật của Viện Cơ mật Nam Kinh
             </p>
