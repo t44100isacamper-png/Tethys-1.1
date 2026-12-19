@@ -63,7 +63,7 @@ service cloud.firestore {
         meta.leadDeck is string && meta.leadDeck.size() >= 1 && meta.leadDeck.size() <= 2500;
     }
 
-    function isValidDossier(data) {
+    function isValidDossierBase(data) {
       return data is map &&
         data.keys().hasAll([
           'catalogTitle',
@@ -105,7 +105,6 @@ service cloud.firestore {
         ]) &&
         data.catalogTitle is string && data.catalogTitle.size() >= 1 && data.catalogTitle.size() <= 160 &&
         data.catalogSubtitle is string && data.catalogSubtitle.size() >= 1 && data.catalogSubtitle.size() <= 280 &&
-        data.minLevel is int && data.minLevel >= 1 && data.minLevel <= 3 &&
         data.addedOrder is number && data.addedOrder >= 1 &&
         data.isCustom is bool &&
         data.isPublished is bool &&
@@ -120,6 +119,16 @@ service cloud.firestore {
         data.updatedByLabel is string && data.updatedByLabel.size() >= 1 && data.updatedByLabel.size() <= 80 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidDossier(data) {
+      return isValidDossierBase(data) &&
+        data.minLevel is int && data.minLevel >= 1 && data.minLevel <= 3;
+    }
+
+    function isValidPrivyDossier(data) {
+      return isValidDossierBase(data) &&
+        data.minLevel is int && data.minLevel == 4;
     }
 
     function isValidAdminMember(data) {
@@ -199,7 +208,7 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    // --- Collection: Dossiers (Published Overrides & Empress-Authored Dossiers) ---
+    // --- Collection: Dossiers (Levels 1-3 Published Overrides & Empress-Authored Dossiers) ---
     match /dossiers/{dossierId} {
       // Published fictional dossiers contain zero PII; list queries must filter isPublished == true
       allow get: if isValidId(dossierId) && (existing().isPublished == true || isEmpressAdmin());
@@ -224,6 +233,50 @@ service cloud.firestore {
           'catalogTitle',
           'catalogSubtitle',
           'minLevel',
+          'addedOrder',
+          'isPublished',
+          'fileBase',
+          'meta',
+          'actors',
+          'assessments',
+          'balance',
+          'recommendations',
+          'postures',
+          'updatedByUid',
+          'updatedByLabel',
+          'updatedAt'
+        ]) &&
+        isEmpressAdmin();
+
+      // Delete: Empress only (no incoming() access)
+      allow delete: if isSignedIn() && isValidId(dossierId) && isEmpressAdmin();
+    }
+
+    // --- Collection: Privy Dossiers (Level 4 Empress-Only Isolated Vault) ---
+    match /privyDossiers/{dossierId} {
+      // Strictly locked at the database layer: ONLY verified Empress administrators may read or list
+      allow get: if isSignedIn() && isValidId(dossierId) && isEmpressAdmin();
+      allow list: if isSignedIn() && isEmpressAdmin();
+
+      // Create: Auth -> Static validation (minLevel == 4) -> Role check (Denial-of-Wallet order)
+      allow create: if isSignedIn() &&
+        isValidId(dossierId) &&
+        isValidPrivyDossier(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isEmpressAdmin();
+
+      // Update: Begins with validation helper; enforces immutable fields (createdAt, isCustom, minLevel == 4)
+      allow update: if isValidPrivyDossier(incoming()) &&
+        isSignedIn() &&
+        isValidId(dossierId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().isCustom == existing().isCustom &&
+        incoming().minLevel == existing().minLevel &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'catalogTitle',
+          'catalogSubtitle',
           'addedOrder',
           'isPublished',
           'fileBase',

@@ -11,8 +11,12 @@ import {
   DoorOpen,
   Edit3,
   FilePlus2,
+  Crown,
+  Lock,
+  LogIn,
+  Loader2,
 } from 'lucide-react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onAuthStateChanged, signInWithPopup, type User } from 'firebase/auth';
 import {
   HorizonId,
   StrategicPosture,
@@ -36,13 +40,15 @@ import {
   exportToDocx,
   exportToMarkdown,
 } from './utils/exportDocument';
-import { auth } from './firebase';
+import { auth, BOOTSTRAP_ADMIN_EMAIL, googleProvider } from './firebase';
 import {
   BUILT_IN_DOSSIERS,
   checkIsEmpressCloudAdmin,
   createBlankCustomDossierTemplate,
   isBuiltInDossierId,
   ManagedDossier,
+  mergeDossierStreams,
+  subscribePrivyDossiers,
   subscribePublishedDossiers,
 } from './services/dossierStore';
 
@@ -76,7 +82,8 @@ const HORIZON_FILTERS: { id: HorizonId | 'all'; label: string }[] = [
 export default function App() {
   // Always starts unauthenticated on page load / refresh
   const [session, setSession] = useState<AccessSession | null>(null);
-  const [allDossiers, setAllDossiers] = useState<ManagedDossier[]>(BUILT_IN_DOSSIERS);
+  const [standardDossiers, setStandardDossiers] = useState<ManagedDossier[]>(BUILT_IN_DOSSIERS);
+  const [privyDossiers, setPrivyDossiers] = useState<ManagedDossier[]>([]);
   const [dossierId, setDossierId] = useState<DossierId>('public');
   const [selectedActorId, setSelectedActorId] = useState<string>('constitution');
   const [horizonFilter, setHorizonFilter] = useState<HorizonId | 'all'>('all');
@@ -89,6 +96,7 @@ export default function App() {
   // Firebase Auth & Level 4 Empress Editor State
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [isCloudAdmin, setIsCloudAdmin] = useState(false);
+  const [privyAuthBusy, setPrivyAuthBusy] = useState(false);
   const [editorState, setEditorState] = useState<{
     dossier: ManagedDossier;
     isCreatingNew: boolean;
@@ -97,15 +105,15 @@ export default function App() {
 
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Real-time Firestore subscription so Empress edits broadcast instantly to all accounts/devices
+  // Real-time Firestore subscription for Levels 1-3 published dossiers
   useEffect(() => {
     const unsubscribe = subscribePublishedDossiers((nextDossiers) => {
-      setAllDossiers(nextDossiers);
+      setStandardDossiers(nextDossiers);
     });
     return () => unsubscribe();
   }, []);
 
-  // Track Google Auth state for Level 4 Empress cloud writes
+  // Track Google Auth state for Level 4 Empress cloud writes & Privy vault access
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
@@ -114,6 +122,24 @@ export default function App() {
     });
     return () => unsubscribe();
   }, []);
+
+  // Isolated Level 4 Privy Vault subscription: strictly active ONLY for verified Level 4 Empress
+  const canUnlockPrivy = Boolean(session?.canEdit && isCloudAdmin && firebaseUser?.emailVerified);
+  useEffect(() => {
+    if (!canUnlockPrivy) {
+      setPrivyDossiers([]);
+      return;
+    }
+    const unsubscribe = subscribePrivyDossiers((items) => {
+      setPrivyDossiers(items);
+    });
+    return () => unsubscribe();
+  }, [canUnlockPrivy]);
+
+  const allDossiers = useMemo(
+    () => mergeDossierStreams(standardDossiers, privyDossiers),
+    [standardDossiers, privyDossiers]
+  );
 
   useEffect(() => {
     if (!isMenuOpen) return;
@@ -136,11 +162,11 @@ export default function App() {
     };
   }, [isMenuOpen]);
 
-  // Filter dossiers by clearance level (Level 3 & 4 see all) and re-number chronologically from 01
+  // Strict clearance filtering: Level 3 NEVER sees Level 4 Privy; only Level 4 Empress sees Privy
   const visibleDossiers = useMemo(() => {
     if (!session) return [];
     return allDossiers
-      .filter((item) => (session.level >= 3 ? true : item.minLevel <= session.level))
+      .filter((item) => item.minLevel <= session.level)
       .sort((a, b) => a.addedOrder - b.addedOrder)
       .map((item, idx) => ({
         ...item,
@@ -154,6 +180,7 @@ export default function App() {
   const effectiveDossierId: DossierId = activeDossierEntry?.id ?? 'public';
   const totalVisibleCode = String(visibleDossiers.length).padStart(2, '0');
   const bundle = activeDossierEntry ?? BUILT_IN_DOSSIERS[3];
+  const isActivePrivy = bundle.minLevel === 4;
 
   // Keep selectedActorId valid whenever switching dossiers or receiving live Firestore edits
   useEffect(() => {
@@ -173,9 +200,25 @@ export default function App() {
     }, 3500);
   };
 
+  const handleUnlockPrivyVault = async () => {
+    setPrivyAuthBusy(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      showToast('Đã xác thực Google · Kho Privy (Cấp 4) đã được mở khóa.');
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? `Không thể kết nối Google: ${err.message}`
+          : 'Không thể kết nối tài khoản Google.'
+      );
+    } finally {
+      setPrivyAuthBusy(false);
+    }
+  };
+
   const handleLoginSuccess = (nextSession: AccessSession) => {
-    const allowed = allDossiers
-      .filter((item) => (nextSession.level >= 3 ? true : item.minLevel <= nextSession.level))
+    const allowed = standardDossiers
+      .filter((item) => item.minLevel <= nextSession.level)
       .sort((a, b) => a.addedOrder - b.addedOrder);
     const earliest = allowed[0];
     setSession(nextSession);
@@ -421,6 +464,7 @@ export default function App() {
                 >
                   {visibleDossiers.map((item) => {
                     const active = item.id === effectiveDossierId;
+                    const isPrivyItem = item.minLevel === 4;
                     return (
                       <button
                         key={item.id}
@@ -429,27 +473,51 @@ export default function App() {
                         aria-checked={active}
                         onClick={() => handleSwitchDossier(item.id)}
                         className={`w-full text-left px-3 py-2.5 border transition-colors cursor-pointer flex items-start gap-3 ${
-                          active
+                          isPrivyItem
+                            ? active
+                              ? 'border-[#F59E0B] bg-[#291F0E]'
+                              : 'border-[#784A12] bg-[#1C170F] hover:border-[#F59E0B] hover:bg-[#241C0F]'
+                            : active
                             ? 'border-[#22D3EE] bg-[#211A33]'
                             : 'border-[#2D3340] bg-[#1A1D24] hover:border-[#A855F7] hover:bg-[#232733]'
                         }`}
                       >
                         <span
                           className={`font-mono text-xs font-semibold tabular-nums mt-0.5 shrink-0 ${
-                            active ? 'text-[#22D3EE]' : 'text-[#C084FC]'
+                            isPrivyItem
+                              ? 'text-[#FCD34D]'
+                              : active
+                              ? 'text-[#22D3EE]'
+                              : 'text-[#C084FC]'
                           }`}
                         >
                           {item.displayCode}
                         </span>
                         <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p
+                              className={`font-display text-xs font-semibold truncate ${
+                                isPrivyItem
+                                  ? 'text-[#FEF3C7]'
+                                  : active
+                                  ? 'text-slate-50'
+                                  : 'text-slate-200'
+                              }`}
+                            >
+                              Hồ sơ {item.displayCode} · {item.catalogTitle}
+                            </p>
+                            {isPrivyItem && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[#D97706] bg-[#2A1F0D] font-mono text-[9px] font-semibold tracking-wider text-[#FCD34D] shrink-0">
+                                <Crown className="w-2.5 h-2.5" aria-hidden="true" />
+                                <span>PRIVY</span>
+                              </span>
+                            )}
+                          </div>
                           <p
-                            className={`font-display text-xs font-semibold truncate ${
-                              active ? 'text-slate-50' : 'text-slate-200'
+                            className={`font-sans text-[11px] mt-0.5 truncate ${
+                              isPrivyItem ? 'text-[#FDE68A]/75' : 'text-slate-400'
                             }`}
                           >
-                            Hồ sơ {item.displayCode} · {item.catalogTitle}
-                          </p>
-                          <p className="font-sans text-[11px] text-slate-400 mt-0.5 truncate">
                             {item.catalogSubtitle}
                           </p>
                         </div>
@@ -459,9 +527,50 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Level 4 Empress Quick Authoring Controls inside Menu */}
+              {/* Level 4 Empress Privy Vault Lock/Unlock Status & Quick Authoring Controls */}
               {session.canEdit && (
-                <div className="space-y-2 pt-3 border-t border-[#2A303C]">
+                <div className="space-y-2.5 pt-3 border-t border-[#2A303C]">
+                  <div className="border border-[#92400E] bg-[#1D170E] px-3 py-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#FCD34D]">
+                        {canUnlockPrivy ? (
+                          <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>
+                          {canUnlockPrivy
+                            ? `Kho Privy (Cấp 4) · Đã mở khóa (${privyDossiers.length})`
+                            : 'Kho Privy (Cấp 4) · Đang khóa trên Firebase'}
+                        </span>
+                      </div>
+
+                      {!canUnlockPrivy && (
+                        <button
+                          type="button"
+                          disabled={privyAuthBusy}
+                          onClick={() => void handleUnlockPrivyVault()}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#D97706] bg-[#2A1F0D] hover:bg-[#92400E] disabled:opacity-60 font-display text-[11px] font-semibold text-[#FEF3C7] transition-colors shrink-0 cursor-pointer"
+                        >
+                          {privyAuthBusy ? (
+                            <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <LogIn className="w-3 h-3" aria-hidden="true" />
+                          )}
+                          <span>{firebaseUser ? 'Đổi Google' : 'Mở khóa'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {!canUnlockPrivy && (
+                      <p className="font-sans text-[11px] text-[#FDE68A]/80 leading-snug">
+                        {firebaseUser
+                          ? `Tài khoản ${firebaseUser.email} không có quyền Empress. Hãy đăng nhập bằng ${BOOTSTRAP_ADMIN_EMAIL} để tải hồ sơ Privy.`
+                          : 'Kết nối tài khoản Google quản trị Empress để tải và quản lý các hồ sơ mật phân cấp Privy.'}
+                      </p>
+                    )}
+                  </div>
+
                   <p className="font-mono text-[11px] text-[#C084FC]">
                     Quyền Cấp 4 · Empress Authoring Studio
                   </p>
@@ -648,15 +757,29 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setIsMenuOpen(true)}
-                    className="cyber-clip-btn inline-flex items-center gap-2 px-3.5 py-2 border tinted-glass-deep hover:border-[#22D3EE] text-left transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className={`cyber-clip-btn inline-flex items-center gap-2 px-3.5 py-2 border text-left transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      isActivePrivy
+                        ? 'border-[#D97706] bg-[#241C0F]/90 hover:border-[#FCD34D]'
+                        : 'tinted-glass-deep hover:border-[#22D3EE]'
+                    }`}
                   >
-                    <FolderOpen className="w-3.5 h-3.5 text-[#22D3EE]" aria-hidden="true" />
+                    {isActivePrivy ? (
+                      <Crown className="w-3.5 h-3.5 text-[#FCD34D]" aria-hidden="true" />
+                    ) : (
+                      <FolderOpen className="w-3.5 h-3.5 text-[#22D3EE]" aria-hidden="true" />
+                    )}
                     <span className="font-mono text-xs text-slate-200 tabular-nums">
                       Đang mở: Hồ sơ {activeDossierEntry.displayCode}/{totalVisibleCode}
                     </span>
-                    <span className="font-sans text-[11px] text-[#C084FC]">
-                      · {session.roleLabel}
-                    </span>
+                    {isActivePrivy ? (
+                      <span className="font-mono text-[11px] font-semibold text-[#FCD34D]">
+                        · PRIVY
+                      </span>
+                    ) : (
+                      <span className="font-sans text-[11px] text-[#C084FC]">
+                        · {session.roleLabel}
+                      </span>
+                    )}
                   </button>
                 </div>
               </div>
@@ -668,16 +791,36 @@ export default function App() {
         {/* Hero & Cyber-Analytical Dossier Lead */}
         <section
           id="tong-quan"
-          className="space-y-8 border tinted-glass p-6 sm:p-8"
+          className={`space-y-8 border tinted-glass p-6 sm:p-8 ${
+            isActivePrivy ? 'border-[#D97706]/70' : ''
+          }`}
         >
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-slate-400 pb-4 border-b border-[#242D42]">
-            <span className="font-semibold text-[#C084FC] tabular-nums">
-              {bundle.meta.documentRef}
-            </span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span>{bundle.meta.authority}</span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span>{bundle.meta.periodCovered}</span>
+          <div
+            className={`flex flex-wrap items-center justify-between gap-3 pb-4 border-b ${
+              isActivePrivy ? 'border-[#92400E]/70' : 'border-[#242D42]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-slate-400">
+              <span
+                className={`font-semibold tabular-nums ${
+                  isActivePrivy ? 'text-[#FCD34D]' : 'text-[#C084FC]'
+                }`}
+              >
+                {bundle.meta.documentRef}
+              </span>
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span>{bundle.meta.authority}</span>
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span>{bundle.meta.periodCovered}</span>
+            </div>
+
+            {isActivePrivy && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-[#D97706] bg-[#241C0F] font-mono text-[11px] font-semibold tracking-wider text-[#FCD34D] shrink-0">
+                <Crown className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>PRIVY · CHỈ CẤP 4 EMPRESS</span>
+                <Lock className="w-3 h-3 text-[#F59E0B]" aria-hidden="true" />
+              </span>
+            )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -692,9 +835,21 @@ export default function App() {
             </div>
 
             {/* Technical Briefing Metadata Console */}
-            <aside className="lg:col-span-4 border tinted-glass-sub p-6">
-              <h2 className="font-display text-sm font-semibold tracking-wider text-slate-100 pb-3 border-b border-[#242D42]">
-                {effectiveDossierId === 'blackshores'
+            <aside
+              className={`lg:col-span-4 border tinted-glass-sub p-6 ${
+                isActivePrivy ? 'border-[#92400E]/80' : ''
+              }`}
+            >
+              <h2
+                className={`font-display text-sm font-semibold tracking-wider pb-3 border-b ${
+                  isActivePrivy
+                    ? 'text-[#FCD34D] border-[#92400E]/70'
+                    : 'text-slate-100 border-[#242D42]'
+                }`}
+              >
+                {isActivePrivy
+                  ? 'Thông số Hồ sơ Privy · Hoàng gia'
+                  : effectiveDossierId === 'blackshores'
                   ? 'Thông số Hồ sơ Tối mật Đặc khu'
                   : effectiveDossierId === 'public'
                   ? 'Thông số Hồ sơ Công khai'
@@ -723,7 +878,9 @@ export default function App() {
                   </dt>
                   <dd
                     className={`font-medium text-right text-xs sm:text-sm ${
-                      effectiveDossierId === 'blackshores'
+                      isActivePrivy
+                        ? 'font-mono text-[#FCD34D]'
+                        : effectiveDossierId === 'blackshores'
                         ? 'font-mono text-[#FB7185]'
                         : 'text-slate-100'
                     }`}
@@ -739,7 +896,9 @@ export default function App() {
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {effectiveDossierId === 'blackshores'
+                    {isActivePrivy
+                      ? 'Phân cấp truy cập'
+                      : effectiveDossierId === 'blackshores'
                       ? 'Tọa độ & Vành đai'
                       : effectiveDossierId === 'public'
                       ? 'Thủ đô & Lập pháp'
@@ -749,8 +908,14 @@ export default function App() {
                       ? 'Đối tác trọng tâm'
                       : 'Cấp quyền truy cập'}
                   </dt>
-                  <dd className="font-medium text-[#C084FC] text-right text-xs sm:text-sm">
-                    {effectiveDossierId === 'blackshores'
+                  <dd
+                    className={`font-medium text-right text-xs sm:text-sm ${
+                      isActivePrivy ? 'font-mono text-[#FCD34D]' : 'text-[#C084FC]'
+                    }`}
+                  >
+                    {isActivePrivy
+                      ? 'Cấp 4 · PRIVY (Khóa cứng Firebase)'
+                      : effectiveDossierId === 'blackshores'
                       ? 'Tây Caroline · Stormy Seas 180 nm'
                       : effectiveDossierId === 'public'
                       ? 'Minh Đình · Lập Pháp Viện (Thượng/Hạ)'
@@ -1657,7 +1822,9 @@ export default function App() {
             Amethyst General Intelligence System (-An Imperial General Intelligence System-) · Hồ sơ {activeDossierEntry.displayCode}/{totalVisibleCode} · {bundle.meta.documentRef}
           </span>
           <span>
-            {effectiveDossierId === 'blackshores'
+            {isActivePrivy
+              ? 'Hồ sơ Privy Hoàng gia · Chỉ Cấp 4 Empress · Khóa cứng biệt lập trên Firebase'
+              : effectiveDossierId === 'blackshores'
               ? 'Hồ sơ Tối mật Bộ An ninh Đế Quốc · Đặc khu Hắc Hải Ngạn (黑海岸) · Giao thức Bóng Tối Cấp 4 · [REDACTED]'
               : effectiveDossierId === 'public'
               ? 'Công báo Chính thức Trung Hoa Đế quốc (Chinese Empire) · Thủ đô Minh Đình · .cn / .中国 / .中國 / .hk'
@@ -1677,10 +1844,14 @@ export default function App() {
           firebaseUser={firebaseUser}
           isCloudAdmin={isCloudAdmin}
           onClose={() => setEditorState(null)}
-          onSaved={(savedId) => {
+          onSaved={(savedId, savedMinLevel) => {
             setEditorState(null);
             setDossierId(savedId);
-            showToast('Đã lưu và đồng bộ nội dung hồ sơ tới toàn bộ hệ thống.');
+            showToast(
+              savedMinLevel === 4
+                ? 'Đã lưu hồ sơ vào Kho Privy (Khóa cứng Firebase · Chỉ Cấp 4 Empress).'
+                : 'Đã lưu và đồng bộ nội dung hồ sơ tới toàn bộ hệ thống.'
+            );
           }}
           onDeleted={(deletedId) => {
             setEditorState(null);

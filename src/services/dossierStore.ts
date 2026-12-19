@@ -87,10 +87,12 @@ export interface DossierBundle {
   fileBase: string;
 }
 
+export type DossierMinLevel = 1 | 2 | 3 | 4;
+
 export interface ManagedDossier extends DossierBundle {
   id: string;
   addedOrder: number;
-  minLevel: 1 | 2 | 3;
+  minLevel: DossierMinLevel;
   isCustom: boolean;
   isPublished: boolean;
   catalogTitle: string;
@@ -216,7 +218,11 @@ function sanitizeSlug(value: string, fallback: string, maxLen: number): string {
   return normalized.length > 0 ? normalized : fallback;
 }
 
-function parseCloudDoc(id: string, raw: Record<string, unknown>): ManagedDossier | null {
+function parseCloudDoc(
+  id: string,
+  raw: Record<string, unknown>,
+  isPrivyVault = false
+): ManagedDossier | null {
   const builtIn = getBuiltInDossierById(id);
   const metaRaw = (raw.meta && typeof raw.meta === 'object'
     ? raw.meta
@@ -225,10 +231,11 @@ function parseCloudDoc(id: string, raw: Record<string, unknown>): ManagedDossier
   if (!metaRaw || !metaRaw.title) return null;
 
   const minLevelNum = Number(raw.minLevel);
-  const minLevel: 1 | 2 | 3 =
-    minLevelNum === 1 || minLevelNum === 2 || minLevelNum === 3
-      ? minLevelNum
-      : builtIn?.minLevel ?? 3;
+  const minLevel: DossierMinLevel = isPrivyVault
+    ? 4
+    : minLevelNum === 1 || minLevelNum === 2 || minLevelNum === 3
+    ? minLevelNum
+    : builtIn?.minLevel ?? 3;
 
   const addedOrderNum = Number(raw.addedOrder);
   const addedOrder =
@@ -314,6 +321,27 @@ export function mergeWithBuiltIns(cloudMap: Map<string, ManagedDossier>): Manage
   return merged.sort((a, b) => a.addedOrder - b.addedOrder);
 }
 
+export function mergeDossierStreams(
+  standardDossiers: ManagedDossier[],
+  privyDossiers: ManagedDossier[]
+): ManagedDossier[] {
+  if (privyDossiers.length === 0) return standardDossiers;
+
+  const byId = new Map<string, ManagedDossier>();
+  for (const item of standardDossiers) {
+    byId.set(item.id, item);
+  }
+  for (const privyItem of privyDossiers) {
+    byId.set(privyItem.id, {
+      ...privyItem,
+      minLevel: 4,
+      hasCloudOverride: true,
+    });
+  }
+
+  return Array.from(byId.values()).sort((a, b) => a.addedOrder - b.addedOrder);
+}
+
 export function subscribePublishedDossiers(
   onData: (dossiers: ManagedDossier[], syncedFromCloud: boolean) => void,
   onError?: (err: Error) => void
@@ -329,7 +357,7 @@ export function subscribePublishedDossiers(
     (snapshot) => {
       const cloudMap = new Map<string, ManagedDossier>();
       snapshot.forEach((docSnap) => {
-        const parsed = parseCloudDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
+        const parsed = parseCloudDoc(docSnap.id, docSnap.data() as Record<string, unknown>, false);
         if (parsed) {
           cloudMap.set(docSnap.id, parsed);
         }
@@ -340,6 +368,44 @@ export function subscribePublishedDossiers(
       console.error('Firestore dossier subscription error:', error);
       onData(BUILT_IN_DOSSIERS, false);
       if (onError) onError(error);
+    }
+  );
+}
+
+export function subscribePrivyDossiers(
+  onData: (dossiers: ManagedDossier[], unlocked: boolean) => void,
+  onError?: (err: Error) => void
+): () => void {
+  if (!auth.currentUser || !auth.currentUser.emailVerified) {
+    onData([], false);
+    return () => {};
+  }
+
+  const path = 'privyDossiers';
+  const q = query(collection(db, path), limit(50));
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: ManagedDossier[] = [];
+      snapshot.forEach((docSnap) => {
+        const parsed = parseCloudDoc(docSnap.id, docSnap.data() as Record<string, unknown>, true);
+        if (parsed) {
+          items.push(parsed);
+        }
+      });
+      items.sort((a, b) => a.addedOrder - b.addedOrder);
+      onData(items, true);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError) {
+          onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+      onData([], false);
     }
   );
 }
@@ -367,8 +433,11 @@ export async function saveDossierToCloud(
   }
 
   const safeId = sanitizeSlug(dossier.id, `custom_${Date.now()}`, 128);
-  const path = `dossiers/${safeId}`;
-  const docRef = doc(db, 'dossiers', safeId);
+  const isPrivyTarget = dossier.minLevel === 4;
+  const targetCollection = isPrivyTarget ? 'privyDossiers' : 'dossiers';
+  const otherCollection = isPrivyTarget ? 'dossiers' : 'privyDossiers';
+  const path = `${targetCollection}/${safeId}`;
+  const docRef = doc(db, targetCollection, safeId);
 
   let existingSnap;
   try {
@@ -381,19 +450,29 @@ export async function saveDossierToCloud(
   const existingData = isUpdate ? existingSnap.data() : null;
 
   const cleanMeta: DossierMeta = {
-    documentRef: clampString(dossier.meta.documentRef, 120, 'AGIS-CUSTOM-01'),
-    classification: clampString(dossier.meta.classification, 180, 'LƯU HÀNH NỘI BỘ'),
+    documentRef: clampString(dossier.meta.documentRef, 120, isPrivyTarget ? 'AGIS-PRIVY-01' : 'AGIS-CUSTOM-01'),
+    classification: clampString(
+      dossier.meta.classification,
+      180,
+      isPrivyTarget ? 'PRIVY · CHỈ CẤP 4 EMPRESS' : 'LƯU HÀNH NỘI BỘ'
+    ),
     authority: clampString(dossier.meta.authority, 180, 'Amethyst General Intelligence System'),
-    codename: clampString(dossier.meta.codename, 120, 'AMETHYST'),
+    codename: clampString(dossier.meta.codename, 120, isPrivyTarget ? 'AMETHYST · PRIVY' : 'AMETHYST'),
     periodCovered: clampString(dossier.meta.periodCovered, 180, 'Cập nhật mới nhất'),
     title: clampString(dossier.meta.title, 260, 'Hồ sơ Tình báo Mới'),
     leadDeck: clampString(dossier.meta.leadDeck, 2500, 'Tóm tắt điều hành.'),
   };
 
+  const resolvedMinLevel: DossierMinLevel = isPrivyTarget
+    ? 4
+    : dossier.minLevel === 1 || dossier.minLevel === 2
+    ? dossier.minLevel
+    : 3;
+
   const payload = {
     catalogTitle: clampString(dossier.catalogTitle, 160, cleanMeta.title),
     catalogSubtitle: clampString(dossier.catalogSubtitle, 280, cleanMeta.classification),
-    minLevel: dossier.minLevel === 1 || dossier.minLevel === 2 ? dossier.minLevel : 3,
+    minLevel: resolvedMinLevel,
     addedOrder: Number.isFinite(dossier.addedOrder) && dossier.addedOrder >= 1 ? dossier.addedOrder : Date.now(),
     isCustom: isUpdate && typeof existingData?.isCustom === 'boolean' ? existingData.isCustom : dossier.isCustom,
     isPublished: true,
@@ -415,26 +494,52 @@ export async function saveDossierToCloud(
   } catch (error) {
     handleFirestoreError(error, isUpdate ? OperationType.UPDATE : OperationType.CREATE, path);
   }
+
+  // If this dossier moved between Standard (Levels 1-3) and Privy (Level 4), clean up the old vault copy
+  try {
+    const otherRef = doc(db, otherCollection, safeId);
+    const otherSnap = await getDoc(otherRef);
+    if (otherSnap.exists()) {
+      await deleteDoc(otherRef);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${otherCollection}/${safeId}`);
+  }
 }
 
-export async function deleteDossierFromCloud(dossierId: string): Promise<void> {
+export async function deleteDossierFromCloud(
+  dossierId: string,
+  minLevel?: DossierMinLevel
+): Promise<void> {
   const currentUser = auth.currentUser;
   if (!currentUser || !currentUser.emailVerified) {
     throw new Error('Vui lòng liên kết tài khoản Google hợp lệ để thực hiện thao tác này.');
   }
   const safeId = sanitizeSlug(dossierId, '', 128);
   if (!safeId) return;
-  const path = `dossiers/${safeId}`;
-  try {
-    await deleteDoc(doc(db, 'dossiers', safeId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+
+  const collectionsToClean =
+    minLevel === 4
+      ? (['privyDossiers', 'dossiers'] as const)
+      : (['dossiers', 'privyDossiers'] as const);
+
+  for (const colName of collectionsToClean) {
+    const path = `${colName}/${safeId}`;
+    try {
+      const ref = doc(db, colName, safeId);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        await deleteDoc(ref);
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
   }
 }
 
 export function createBlankCustomDossierTemplate(
   nextAddedOrder: number,
-  minLevel: 1 | 2 | 3 = 2
+  minLevel: DossierMinLevel = 2
 ): ManagedDossier {
   const stamp = Date.now();
   const id = `empress_dossier_${stamp}`;
@@ -444,23 +549,37 @@ export function createBlankCustomDossierTemplate(
     minLevel,
     isCustom: true,
     isPublished: true,
-    catalogTitle: 'Hồ sơ Đặc biệt Mới (Empress)',
-    catalogSubtitle: 'Soạn thảo trực tiếp bởi Cấp 4 Empress · Đồng bộ toàn hệ thống',
+    catalogTitle:
+      minLevel === 4 ? 'Hồ sơ Privy Hoàng gia Mới' : 'Hồ sơ Đặc biệt Mới (Empress)',
+    catalogSubtitle:
+      minLevel === 4
+        ? 'Kho Privy Cấp 4 · Khóa cứng trên Firebase · Chỉ Empress'
+        : 'Soạn thảo trực tiếp bởi Cấp 4 Empress · Đồng bộ toàn hệ thống',
     fileBase: `Amethyst_GIS_${id}`,
     meta: {
-      documentRef: `AGIS-EMP-${String(nextAddedOrder).padStart(2, '0')}`,
+      documentRef:
+        minLevel === 4
+          ? `AGIS-PRIVY-${String(nextAddedOrder).padStart(2, '0')}`
+          : `AGIS-EMP-${String(nextAddedOrder).padStart(2, '0')}`,
       classification:
         minLevel === 1
           ? 'CÔNG KHAI · CẤP 1'
           : minLevel === 2
           ? 'NGHIÊN CỨU NỘI BỘ · CẤP 2'
-          : 'TỐI MẬT · CHỈ CẤP 3–4',
+          : minLevel === 3
+          ? 'TỐI MẬT · CHỈ CẤP 3–4'
+          : 'PRIVY · CHỈ CẤP 4 EMPRESS',
       authority: 'Văn phòng Hoàng đế · Amethyst GIS',
-      codename: 'AMETHYST · EMPRESS',
+      codename: minLevel === 4 ? 'AMETHYST · PRIVY' : 'AMETHYST · EMPRESS',
       periodCovered: 'Cập nhật trực tiếp',
-      title: 'Hồ sơ Chiến lược Mới do Empress Khởi tạo',
+      title:
+        minLevel === 4
+          ? 'Hồ sơ Privy Tối mật do Empress Khởi tạo'
+          : 'Hồ sơ Chiến lược Mới do Empress Khởi tạo',
       leadDeck:
-        'Bản tóm tắt điều hành ban đầu. Nhấn chỉnh sửa để bổ sung phân tích, trụ cột, bảng đối chiếu và khuyến cáo chiến lược; toàn bộ nội dung sẽ tự động đồng bộ tới mọi tài khoản có thẩm quyền.',
+        minLevel === 4
+          ? 'Hồ sơ thuộc phân cấp Privy (Chỉ Cấp 4 Empress), được khóa cứng biệt lập trên máy chủ Firebase. Các tài khoản Cấp 1–3 hoàn toàn không thể truy cập hoặc tải dữ liệu này.'
+          : 'Bản tóm tắt điều hành ban đầu. Nhấn chỉnh sửa để bổ sung phân tích, trụ cột, bảng đối chiếu và khuyến cáo chiến lược; toàn bộ nội dung sẽ tự động đồng bộ tới mọi tài khoản có thẩm quyền.',
     },
     actors: [
       {

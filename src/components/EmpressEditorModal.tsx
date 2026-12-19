@@ -10,11 +10,14 @@ import {
   LogIn,
   LogOut,
   Loader2,
+  Crown,
+  Lock,
 } from 'lucide-react';
 import { signInWithPopup, signOut, type User } from 'firebase/auth';
 import { auth, BOOTSTRAP_ADMIN_EMAIL, googleProvider } from '../firebase';
 import {
   deleteDossierFromCloud,
+  type DossierMinLevel,
   isBuiltInDossierId,
   ManagedDossier,
   saveDossierToCloud,
@@ -30,7 +33,7 @@ interface EmpressEditorModalProps {
   firebaseUser: User | null;
   isCloudAdmin: boolean;
   onClose: () => void;
-  onSaved: (savedId: string) => void;
+  onSaved: (savedId: string, minLevel: DossierMinLevel) => void;
   onDeleted: (deletedId: string) => void;
 }
 
@@ -119,7 +122,7 @@ export const EmpressEditorModal: React.FC<EmpressEditorModalProps> = ({
     setSaving(true);
     try {
       await saveDossierToCloud(draft, `${accountLabel} · Empress`);
-      onSaved(draft.id);
+      onSaved(draft.id, draft.minLevel);
     } catch (err) {
       setErrorMsg(
         err instanceof Error
@@ -139,7 +142,7 @@ export const EmpressEditorModal: React.FC<EmpressEditorModalProps> = ({
     }
     setSaving(true);
     try {
-      await deleteDossierFromCloud(draft.id);
+      await deleteDossierFromCloud(draft.id, draft.minLevel);
       onDeleted(draft.id);
     } catch (err) {
       setErrorMsg(
@@ -171,9 +174,17 @@ export const EmpressEditorModal: React.FC<EmpressEditorModalProps> = ({
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#C084FC]">
               Cấp 4 · Empress Authoring Studio · Đồng bộ Firebase
             </p>
-            <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-50 mt-0.5">
-              {isCreatingNew ? 'Khởi tạo Hồ sơ Mới' : `Chỉnh sửa: ${draft.catalogTitle}`}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+              <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-50">
+                {isCreatingNew ? 'Khởi tạo Hồ sơ Mới' : `Chỉnh sửa: ${draft.catalogTitle}`}
+              </h2>
+              {draft.minLevel === 4 && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#D97706] bg-[#2A1F0D] font-mono text-[10px] font-semibold tracking-wider text-[#FCD34D]">
+                  <Crown className="w-3 h-3" aria-hidden="true" />
+                  <span>PRIVY · CẤP 4</span>
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -293,20 +304,59 @@ export const EmpressEditorModal: React.FC<EmpressEditorModalProps> = ({
                   <label className={labelClass}>Cấp quyền Tối thiểu được xem</label>
                   <select
                     value={draft.minLevel}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const nextLevel = Number(e.target.value) as DossierMinLevel;
+                      const prevClass = draft.meta.classification;
+                      const isDefaultTemplateClass =
+                        prevClass === 'CÔNG KHAI · CẤP 1' ||
+                        prevClass === 'NGHIÊN CỨU NỘI BỘ · CẤP 2' ||
+                        prevClass === 'TỐI MẬT · CHỈ CẤP 3–4' ||
+                        prevClass === 'PRIVY · CHỈ CẤP 4 EMPRESS';
+                      const nextClass = isDefaultTemplateClass
+                        ? nextLevel === 1
+                          ? 'CÔNG KHAI · CẤP 1'
+                          : nextLevel === 2
+                          ? 'NGHIÊN CỨU NỘI BỘ · CẤP 2'
+                          : nextLevel === 3
+                          ? 'TỐI MẬT · CHỈ CẤP 3–4'
+                          : 'PRIVY · CHỈ CẤP 4 EMPRESS'
+                        : prevClass;
                       setDraft({
                         ...draft,
-                        minLevel: Number(e.target.value) as 1 | 2 | 3,
-                      })
+                        minLevel: nextLevel,
+                        meta: { ...draft.meta, classification: nextClass },
+                      });
+                    }}
+                    className={
+                      draft.minLevel === 4
+                        ? 'w-full bg-[#241C0F] border border-[#D97706] px-3 py-2 text-sm text-[#FEF3C7] focus:outline-none focus:border-[#FCD34D] transition-colors'
+                        : inputClass
                     }
-                    className={inputClass}
                   >
                     <option value={1}>Cấp 1 · Công khai (Tất cả xem được)</option>
                     <option value={2}>Cấp 2 · Nghiên cứu (Cấp 2, 3, 4)</option>
                     <option value={3}>Cấp 3 · Quản trị (Chỉ Cấp 3 &amp; 4)</option>
+                    <option value={4}>Cấp 4 · Privy (Chỉ Empress · Khóa cứng Firebase)</option>
                   </select>
                 </div>
               </div>
+
+              {draft.minLevel === 4 && (
+                <div className="p-3.5 bg-[#221A0E] border border-[#D97706] flex items-start gap-2.5 text-xs text-[#FEF3C7]">
+                  <Lock className="w-4 h-4 text-[#FCD34D] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="space-y-1">
+                    <p className="font-display font-semibold text-[#FCD34D]">
+                      Phân cấp Hoàng gia Privy (Khóa cứng trên Firebase)
+                    </p>
+                    <p className="text-[#FDE68A]/90 leading-relaxed">
+                      Hồ sơ này được lưu biệt lập trong Kho Privy trên máy chủ Firebase. Mọi tài khoản Cấp 1–3 hoặc phiên chưa xác thực Google quản trị Cấp 4 hoàn toàn không thể đọc hay truy vấn dữ liệu này.
+                      {isBuiltIn
+                        ? ' Lưu ý: 5 hồ sơ gốc ban đầu có bản gốc nằm sẵn trong mã nguồn ứng dụng; để bảo mật tuyệt đối chỉ lưu trên máy chủ Firebase, bạn nên tạo hồ sơ mới ở phân cấp Privy.'
+                        : ''}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className={labelClass}>Mô tả phụ trên Menu Hồ sơ</label>
