@@ -29,6 +29,8 @@ const ACCOUNT_DIRECTORY: Record<string, { level: AccessLevel; roleLabel: string 
   'p.anhcomrade5859': { level: 2, roleLabel: 'Cấp 2 · Nghiên cứu' },
   ziera390: { level: 1, roleLabel: 'Cấp 1 · Công khai' },
   bubbly_seahorse_34193: { level: 1, roleLabel: 'Cấp 1 · Công khai' },
+  KagamiRudolf: { level: 1, roleLabel: 'Cấp 1 · Công khai' },
+  tonan230: { level: 1, roleLabel: 'Cấp 1 · Công khai' },
   arisialaurel0: { level: 4, roleLabel: 'Cấp 4 · Empress' },
 };
 

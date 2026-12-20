@@ -37,6 +37,7 @@ import {
   LoginWelcomeOverlay,
 } from './components/LoginWelcomeOverlay';
 import { EmpressEditorModal } from './components/EmpressEditorModal';
+import { CnsaOrbitalView } from './components/CnsaOrbitalView';
 import {
   buildMarkdownText,
   DossierId,
@@ -98,6 +99,7 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isOrbitalViewOpen, setIsOrbitalViewOpen] = useState(false);
 
   // Firebase Auth & Level 4 Empress Editor State
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -245,6 +247,7 @@ export default function App() {
     setHorizonFilter('all');
     setSelectedPostureId('wedge');
     setIsMenuOpen(false);
+    setIsOrbitalViewOpen(false);
     setEditorState(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -252,6 +255,7 @@ export default function App() {
   const handleLogout = () => {
     setSession(null);
     setIsMenuOpen(false);
+    setIsOrbitalViewOpen(false);
     setEditorState(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -362,6 +366,36 @@ export default function App() {
               <div className="flex lg:hidden items-center gap-2 shrink-0">
                 <button
                   type="button"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    setIsOrbitalViewOpen(true);
+                  }}
+                  aria-label="Mở sơ đồ quỹ đạo CNSA"
+                  title="Quỹ đạo Trái Đất – Mặt Trăng"
+                  className="cyber-clip-btn w-8 h-8 inline-flex items-center justify-center border border-white/15 bg-[#1B1D24]/65 text-slate-400 hover:border-[#4ADE80]/80 hover:text-[#4ADE80] hover:bg-[#071A10]/90 transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4ADE80]"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-4 h-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.35"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="3.1" />
+                    <ellipse
+                      cx="12"
+                      cy="12"
+                      rx="9.4"
+                      ry="4.2"
+                      transform="rotate(-28 12 12)"
+                    />
+                    <circle cx="18.7" cy="8.4" r="1.4" fill="currentColor" stroke="none" />
+                  </svg>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setIsMenuOpen((prev) => !prev)}
                   aria-expanded={isMenuOpen}
                   aria-label="Mở menu chọn hồ sơ và công cụ"
@@ -403,9 +437,39 @@ export default function App() {
             />
           </div>
 
-          {/* Right Zone: Desktop Pop-up Menu Button + Door Logout Icon */}
+          {/* Right Zone: Subtle Orbital Vector Button + Desktop Pop-up Menu Button + Door Logout Icon */}
           {session && activeDossierEntry ? (
             <div className="hidden lg:flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  setIsOrbitalViewOpen(true);
+                }}
+                aria-label="Mở sơ đồ quỹ đạo CNSA"
+                title="Quỹ đạo Trái Đất – Mặt Trăng"
+                className="cyber-clip-btn w-9 h-9 inline-flex items-center justify-center border border-white/15 bg-[#1B1D24]/65 text-slate-400 hover:border-[#4ADE80]/80 hover:text-[#4ADE80] hover:bg-[#071A10]/90 transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4ADE80]"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.35"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="3.1" />
+                  <ellipse
+                    cx="12"
+                    cy="12"
+                    rx="9.4"
+                    ry="4.2"
+                    transform="rotate(-28 12 12)"
+                  />
+                  <circle cx="18.7" cy="8.4" r="1.4" fill="currentColor" stroke="none" />
+                </svg>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setIsMenuOpen((prev) => !prev)}
@@ -439,7 +503,7 @@ export default function App() {
               </button>
             </div>
           ) : (
-            <div className="hidden lg:block w-[176px] shrink-0" aria-hidden="true" />
+            <div className="hidden lg:block w-[220px] shrink-0" aria-hidden="true" />
           )}
 
           {/* Pop-up System Menu: 100% Solid Opaque Surface */}
@@ -1996,6 +2060,11 @@ export default function App() {
             }
           }}
         />
+      )}
+
+      {/* Full-Screen 1980s NASA Retro Vector CNSA Earth–Moon Orbital Page */}
+      {isOrbitalViewOpen && (
+        <CnsaOrbitalView onBack={() => setIsOrbitalViewOpen(false)} />
       )}
         </>
       )}
