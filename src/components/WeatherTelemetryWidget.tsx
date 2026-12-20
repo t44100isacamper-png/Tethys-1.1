@@ -15,6 +15,7 @@ import {
   CloudFog,
   Wind,
 } from 'lucide-react';
+import { BackgroundSwitchButton } from './BackgroundSwitchButton';
 
 export interface WeatherLocation {
   id: string;
@@ -225,7 +226,19 @@ function loadSavedLocation(): WeatherLocation {
   }
 }
 
-export const WeatherTelemetryWidget: React.FC = () => {
+interface WeatherTelemetryWidgetProps {
+  bgActiveIndex: number;
+  bgAutoCycle: boolean;
+  onCycleBgManual: () => void;
+  onToggleBgAutoCycle: () => void;
+}
+
+export const WeatherTelemetryWidget: React.FC<WeatherTelemetryWidgetProps> = ({
+  bgActiveIndex,
+  bgAutoCycle,
+  onCycleBgManual,
+  onToggleBgAutoCycle,
+}) => {
   const [location, setLocation] = useState<WeatherLocation>(() => loadSavedLocation());
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -477,16 +490,26 @@ export const WeatherTelemetryWidget: React.FC = () => {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => fetchWeather(location)}
-            disabled={loading}
-            aria-label="Làm mới dữ liệu thời tiết"
-            title="Làm mới dữ liệu thời tiết"
-            className="p-1.5 border border-white/15 bg-[#1C1F26]/70 text-slate-400 hover:border-[#A855F7] hover:text-[#C084FC] disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => fetchWeather(location)}
+              disabled={loading}
+              aria-label="Làm mới dữ liệu thời tiết"
+              title="Làm mới dữ liệu thời tiết"
+              className="h-[28px] w-[28px] inline-flex items-center justify-center border border-white/15 bg-[#1C1F26]/70 text-slate-400 hover:border-[#A855F7] hover:text-[#C084FC] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            </button>
+
+            <BackgroundSwitchButton
+              activeIndex={bgActiveIndex}
+              autoCycle={bgAutoCycle}
+              onManualCycle={onCycleBgManual}
+              onToggleAutoCycle={onToggleBgAutoCycle}
+              size="compact"
+            />
+          </div>
         </div>
       </div>
 

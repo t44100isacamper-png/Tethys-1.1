@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
+import { BackgroundSwitchButton } from './BackgroundSwitchButton';
 
 export type AccessLevel = 1 | 2 | 3 | 4;
 
@@ -51,10 +52,18 @@ export function resolveAccessCode(rawInput: string): AccessSession | null {
 
 interface LoginWelcomeOverlayProps {
   onLoginSuccess: (session: AccessSession) => void;
+  bgActiveIndex: number;
+  bgAutoCycle: boolean;
+  onCycleBgManual: () => void;
+  onToggleBgAutoCycle: () => void;
 }
 
 export const LoginWelcomeOverlay: React.FC<LoginWelcomeOverlayProps> = ({
   onLoginSuccess,
+  bgActiveIndex,
+  bgAutoCycle,
+  onCycleBgManual,
+  onToggleBgAutoCycle,
 }) => {
   const [loginCode, setLoginCode] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -130,6 +139,16 @@ export const LoginWelcomeOverlay: React.FC<LoginWelcomeOverlayProps> = ({
       id="top"
       className="relative z-10 min-h-[calc(100vh-88px)] flex flex-col items-center justify-center px-6 py-16 text-center"
     >
+      {/* Top-Right Background Switcher Positioned Below Top Header Margin */}
+      <div className="absolute top-4 right-4 sm:top-5 sm:right-6 lg:right-8 z-20 no-print">
+        <BackgroundSwitchButton
+          activeIndex={bgActiveIndex}
+          autoCycle={bgAutoCycle}
+          onManualCycle={onCycleBgManual}
+          onToggleAutoCycle={onToggleBgAutoCycle}
+        />
+      </div>
+
       <div className="w-full max-w-2xl flex flex-col items-center space-y-8">
         {/* Frameless Welcome Message Floating Directly Over Background Artwork */}
         <div className="space-y-3 [text-shadow:0_2px_24px_rgba(0,0,0,0.92)]">

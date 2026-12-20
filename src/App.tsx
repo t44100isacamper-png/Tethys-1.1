@@ -39,6 +39,10 @@ import {
 import { EmpressEditorModal } from './components/EmpressEditorModal';
 import { CnsaOrbitalView } from './components/CnsaOrbitalView';
 import {
+  BACKGROUND_WALLPAPERS,
+  useBackgroundPreference,
+} from './components/BackgroundSwitchButton';
+import {
   buildMarkdownText,
   DossierId,
   exportToDocx,
@@ -100,6 +104,14 @@ export default function App() {
   const [exportingDocx, setExportingDocx] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isOrbitalViewOpen, setIsOrbitalViewOpen] = useState(false);
+
+  // Device-local synchronized background wallpaper state (#1 / #2 + 1-min auto-cycle)
+  const {
+    activeIndex: bgActiveIndex,
+    autoCycle: bgAutoCycle,
+    cycleManual: handleCycleBgManual,
+    toggleAutoCycle: handleToggleBgAutoCycle,
+  } = useBackgroundPreference();
 
   // Firebase Auth & Level 4 Empress Editor State
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -328,17 +340,25 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen bg-[#07090F] text-slate-200 isolate">
-      {/* Fixed Vertical Background Artwork (Strictly Behind Content · Opacity 60%) */}
+      {/* Fixed Dual-Layer Crossfade Background Artwork (Strictly Behind Content · Opacity 60%) */}
       <div
         aria-hidden="true"
         className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden no-print"
       >
-        <img
-          src="/assets/aistudio/blackshores_bg_vertical.png"
-          alt=""
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover object-[50%_35%] opacity-60"
-        />
+        {BACKGROUND_WALLPAPERS.map((wallpaper, index) => {
+          const isActive = index === bgActiveIndex;
+          return (
+            <img
+              key={wallpaper.id}
+              src={wallpaper.src}
+              alt=""
+              referrerPolicy="no-referrer"
+              className={`absolute inset-0 w-full h-full object-cover ${wallpaper.objectPositionClass} transition-opacity duration-1000 ease-out motion-reduce:transition-none ${
+                isActive ? 'opacity-60' : 'opacity-0'
+              }`}
+            />
+          );
+        })}
         <div className="absolute inset-0 bg-gradient-to-b from-[#07090F]/45 via-[#07090F]/20 to-[#07090F]/55" />
       </div>
 
@@ -787,7 +807,13 @@ export default function App() {
       </header>
 
       {!session || !activeDossierEntry ? (
-        <LoginWelcomeOverlay onLoginSuccess={handleLoginSuccess} />
+        <LoginWelcomeOverlay
+          onLoginSuccess={handleLoginSuccess}
+          bgActiveIndex={bgActiveIndex}
+          bgAutoCycle={bgAutoCycle}
+          onCycleBgManual={handleCycleBgManual}
+          onToggleBgAutoCycle={handleToggleBgAutoCycle}
+        />
       ) : (
         <>
           <main id="top" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-12">
@@ -867,7 +893,12 @@ export default function App() {
               </div>
 
               {/* Live Numeric + Horizontal Bar Weather Console with Fold-out City Selector */}
-              <WeatherTelemetryWidget />
+              <WeatherTelemetryWidget
+                bgActiveIndex={bgActiveIndex}
+                bgAutoCycle={bgAutoCycle}
+                onCycleBgManual={handleCycleBgManual}
+                onToggleBgAutoCycle={handleToggleBgAutoCycle}
+              />
             </div>
 
         {/* Hero & Cyber-Analytical Dossier Lead */}
