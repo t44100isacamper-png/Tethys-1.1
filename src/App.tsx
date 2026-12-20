@@ -15,6 +15,7 @@ import {
   Lock,
   LogIn,
   Loader2,
+  CloudUpload,
 } from 'lucide-react';
 import { onAuthStateChanged, signInWithPopup, type User } from 'firebase/auth';
 import {
@@ -58,6 +59,7 @@ import {
   mergeDossierStreams,
   subscribePrivyDossiers,
   subscribePublishedDossiers,
+  syncBuiltInDossiersToCloud,
 } from './services/dossierStore';
 
 function getDefaultActorForDossier(dossier: ManagedDossier): string {
@@ -117,6 +119,8 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [isCloudAdmin, setIsCloudAdmin] = useState(false);
   const [privyAuthBusy, setPrivyAuthBusy] = useState(false);
+  const [syncingBuiltIns, setSyncingBuiltIns] = useState(false);
+  const [syncProgressText, setSyncProgressText] = useState<string | null>(null);
   const [editorState, setEditorState] = useState<{
     dossier: ManagedDossier;
     isCreatingNew: boolean;
@@ -228,6 +232,71 @@ export default function App() {
     setTimeout(() => {
       setSyncToast((curr) => (curr === msg ? null : curr));
     }, 3500);
+  };
+
+  const builtInCloudCount = useMemo(
+    () =>
+      standardDossiers.filter(
+        (item) => isBuiltInDossierId(item.id) && Boolean(item.hasCloudOverride)
+      ).length,
+    [standardDossiers]
+  );
+  const totalBuiltInCount = BUILT_IN_DOSSIERS.length;
+
+  const handleSyncBuiltInsToFirestore = async (overwriteExisting = false) => {
+    if (!session?.canEdit || syncingBuiltIns) return;
+    setSyncingBuiltIns(true);
+    setSyncProgressText('Đang xác thực...');
+    try {
+      let activeUser = auth.currentUser;
+      let allowed = await checkIsEmpressCloudAdmin(activeUser);
+      if (!allowed) {
+        const cred = await signInWithPopup(auth, googleProvider);
+        activeUser = cred.user;
+        setFirebaseUser(activeUser);
+        allowed = await checkIsEmpressCloudAdmin(activeUser);
+        setIsCloudAdmin(allowed);
+      }
+      if (!allowed) {
+        showToast(
+          `Hãy đăng nhập bằng tài khoản Google quản trị ${BOOTSTRAP_ADMIN_EMAIL} để sao chép lên Firestore.`
+        );
+        return;
+      }
+
+      const result = await syncBuiltInDossiersToCloud(
+        `${session.accountName} · Empress`,
+        {
+          overwriteExisting,
+          onProgress: (done, total) => {
+            setSyncProgressText(`Đang sao chép ${done}/${total}...`);
+          },
+        }
+      );
+
+      if (result.copiedCount === 0) {
+        showToast(
+          `Tất cả ${result.total}/${result.total} hồ sơ mặc định đã có sẵn trên Firebase Firestore.`
+        );
+      } else if (overwriteExisting) {
+        showToast(
+          `Đã cập nhật đủ ${result.copiedCount}/${result.total} hồ sơ hiện tại lên Firebase Firestore.`
+        );
+      } else {
+        showToast(
+          `Đã sao chép ${result.copiedCount} hồ sơ lên Firebase Firestore (${result.copiedCount + result.skippedCount}/${result.total} đã đồng bộ).`
+        );
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? `Lỗi sao chép Firestore: ${err.message}`
+          : 'Không thể sao chép hồ sơ lên Firebase Firestore.'
+      );
+    } finally {
+      setSyncingBuiltIns(false);
+      setSyncProgressText(null);
+    }
   };
 
   const handleUnlockPrivyVault = async () => {
@@ -692,6 +761,34 @@ export default function App() {
                       <span>Tạo hồ sơ mới</span>
                     </button>
                   </div>
+
+                  <div className="pt-1 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                      Firestore: {builtInCloudCount}/{totalBuiltInCount} hồ sơ gốc
+                    </span>
+                    <button
+                      type="button"
+                      disabled={syncingBuiltIns}
+                      onClick={() =>
+                        void handleSyncBuiltInsToFirestore(
+                          builtInCloudCount >= totalBuiltInCount
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#22D3EE]/70 bg-[#10222E] hover:bg-[#173345] disabled:opacity-60 font-display text-[11px] font-semibold text-[#E0F2FE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {syncingBuiltIns ? (
+                        <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <CloudUpload className="w-3 h-3 text-[#22D3EE]" aria-hidden="true" />
+                      )}
+                      <span>
+                        {syncProgressText ??
+                          (builtInCloudCount >= totalBuiltInCount
+                            ? 'Ghi đè lại lên Firestore'
+                            : 'Copy 6 hồ sơ lên Firestore')}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -859,6 +956,24 @@ export default function App() {
                         <FilePlus2 className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Tạo hồ sơ mới</span>
                       </button>
+                      {builtInCloudCount < totalBuiltInCount && (
+                        <button
+                          type="button"
+                          disabled={syncingBuiltIns}
+                          onClick={() => void handleSyncBuiltInsToFirestore(false)}
+                          className="cyber-clip-btn inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#22D3EE]/80 bg-[#0F2430] hover:bg-[#163648] disabled:opacity-60 font-display text-xs font-semibold text-[#E0F2FE] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          {syncingBuiltIns ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <CloudUpload className="w-3.5 h-3.5 text-[#22D3EE]" aria-hidden="true" />
+                          )}
+                          <span>
+                            {syncProgressText ??
+                              `Copy lên Firestore (${builtInCloudCount}/${totalBuiltInCount})`}
+                          </span>
+                        </button>
+                      )}
                     </>
                   )}
 

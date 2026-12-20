@@ -249,6 +249,26 @@ function sanitizeSlug(value: string, fallback: string, maxLen: number): string {
   return normalized.length > 0 ? normalized : fallback;
 }
 
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      return value;
+    }
+    const clean: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (entry !== undefined) {
+        clean[key] = stripUndefinedDeep(entry);
+      }
+    }
+    return clean as T;
+  }
+  return value;
+}
+
 function parseCloudDoc(
   id: string,
   raw: Record<string, unknown>,
@@ -509,11 +529,11 @@ export async function saveDossierToCloud(
     isPublished: true,
     fileBase: sanitizeSlug(dossier.fileBase || `Amethyst_GIS_${safeId}`, `Amethyst_GIS_${safeId}`, 160),
     meta: cleanMeta,
-    actors: dossier.actors.slice(0, 20),
-    assessments: dossier.assessments.slice(0, 20),
-    balance: dossier.balance.slice(0, 30),
-    recommendations: dossier.recommendations.slice(0, 24),
-    postures: dossier.postures.slice(0, 10),
+    actors: stripUndefinedDeep(dossier.actors.slice(0, 20)),
+    assessments: stripUndefinedDeep(dossier.assessments.slice(0, 20)),
+    balance: stripUndefinedDeep(dossier.balance.slice(0, 30)),
+    recommendations: stripUndefinedDeep(dossier.recommendations.slice(0, 24)),
+    postures: stripUndefinedDeep(dossier.postures.slice(0, 10)),
     updatedByUid: currentUser.uid,
     updatedByLabel: clampString(updatedByLabel, 80, 'arisialaurel0 · Empress'),
     createdAt: isUpdate && existingData?.createdAt ? existingData.createdAt : serverTimestamp(),
@@ -536,6 +556,55 @@ export async function saveDossierToCloud(
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${otherCollection}/${safeId}`);
   }
+}
+
+export interface BuiltInSyncResult {
+  total: number;
+  copiedCount: number;
+  skippedCount: number;
+}
+
+/**
+ * Copies all built-in dossiers (Levels 1-3) into the Firestore `dossiers` collection.
+ * Requires a verified Empress Google admin session (enforced by firestore.rules).
+ */
+export async function syncBuiltInDossiersToCloud(
+  updatedByLabel: string,
+  options?: {
+    overwriteExisting?: boolean;
+    onProgress?: (done: number, total: number, title: string) => void;
+  }
+): Promise<BuiltInSyncResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !currentUser.emailVerified) {
+    throw new Error('Vui lòng đăng nhập tài khoản Google quản trị Empress để sao chép hồ sơ lên Firestore.');
+  }
+  const allowed = await checkIsEmpressCloudAdmin(currentUser);
+  if (!allowed) {
+    throw new Error(`Tài khoản ${currentUser.email ?? ''} không có quyền ghi vào Firestore.`);
+  }
+
+  const overwriteExisting = Boolean(options?.overwriteExisting);
+  const total = BUILT_IN_DOSSIERS.length;
+  let copiedCount = 0;
+  let skippedCount = 0;
+
+  for (let i = 0; i < total; i += 1) {
+    const dossier = BUILT_IN_DOSSIERS[i];
+    const docRef = doc(db, 'dossiers', dossier.id);
+    const snap = await getDoc(docRef);
+
+    if (!snap.exists() || overwriteExisting) {
+      await saveDossierToCloud(dossier, updatedByLabel);
+      copiedCount += 1;
+    } else {
+      skippedCount += 1;
+    }
+
+    options?.onProgress?.(i + 1, total, dossier.catalogTitle);
+  }
+
+  return { total, copiedCount, skippedCount };
 }
 
 export async function deleteDossierFromCloud(
