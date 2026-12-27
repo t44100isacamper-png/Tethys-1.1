@@ -71,6 +71,14 @@ import {
   SPACETREK_POSTURES,
   SPACETREK_RECOMMENDATIONS,
 } from '../data/spacetrekData';
+import {
+  IMPERIAL_GIS_ACTORS,
+  IMPERIAL_GIS_ASSESSMENTS,
+  IMPERIAL_GIS_BALANCE,
+  IMPERIAL_GIS_META,
+  IMPERIAL_GIS_POSTURES,
+  IMPERIAL_GIS_RECOMMENDATIONS,
+} from '../data/imperialGisData';
 import type { MapActor } from '../components/StrategicMap';
 
 export type BuiltInDossierId =
@@ -79,7 +87,8 @@ export type BuiltInDossierId =
   | 'wuhan'
   | 'public'
   | 'blackshores'
-  | 'spacetrek';
+  | 'spacetrek'
+  | 'imperial_gis';
 
 export interface DossierMeta {
   documentRef: string;
@@ -123,13 +132,14 @@ export const BUILT_IN_DOSSIER_IDS: BuiltInDossierId[] = [
   'public',
   'blackshores',
   'spacetrek',
+  'imperial_gis',
 ];
 
 export function isBuiltInDossierId(id: string): id is BuiltInDossierId {
   return (BUILT_IN_DOSSIER_IDS as string[]).includes(id);
 }
 
-// Chronological order of addition to the archive (earliest = 1, latest = 6)
+// Chronological order of addition to the archive (earliest = 1, latest = 7)
 export const BUILT_IN_DOSSIERS: ManagedDossier[] = [
   {
     id: 'asia',
@@ -226,6 +236,22 @@ export const BUILT_IN_DOSSIERS: ManagedDossier[] = [
     balance: SPACETREK_BALANCE_METRICS,
     recommendations: SPACETREK_RECOMMENDATIONS,
     postures: SPACETREK_POSTURES,
+  },
+  {
+    id: 'imperial_gis',
+    addedOrder: 7,
+    minLevel: 1,
+    isCustom: false,
+    isPublished: true,
+    catalogTitle: 'Bản đồ hành chính & GIS Đế quốc Trung Hoa',
+    catalogSubtitle: '9 Châu · Biên giới tỉnh · 10 Quân khu · 3 Đặc khu · 4 chế độ GIS (500 m – 1.000 km)',
+    fileBase: 'Amethyst_GIS_Ho_So_07_Ban_Do_Hanh_Chinh_GIS_De_Quoc_Trung_Hoa',
+    meta: { ...IMPERIAL_GIS_META },
+    actors: IMPERIAL_GIS_ACTORS,
+    assessments: IMPERIAL_GIS_ASSESSMENTS,
+    balance: IMPERIAL_GIS_BALANCE,
+    recommendations: IMPERIAL_GIS_RECOMMENDATIONS,
+    postures: IMPERIAL_GIS_POSTURES,
   },
 ];
 

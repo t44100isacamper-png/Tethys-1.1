@@ -80,6 +80,14 @@ import {
   SPACETREK_RECOMMENDATIONS,
   SPACETREK_UNDERCURRENTS,
 } from '../data/spacetrekData';
+import {
+  IMPERIAL_GIS_ACTORS,
+  IMPERIAL_GIS_ASSESSMENTS,
+  IMPERIAL_GIS_BALANCE,
+  IMPERIAL_GIS_META,
+  IMPERIAL_GIS_POSTURES,
+  IMPERIAL_GIS_RECOMMENDATIONS,
+} from '../data/imperialGisData';
 import { MapActor } from '../components/StrategicMap';
 
 import type { ManagedDossier } from '../services/dossierStore';
@@ -109,6 +117,17 @@ export function getDossierBundle(dossierOrId: DossierId | ManagedDossier): Dossi
     };
   }
   const dossierId = dossierOrId;
+  if (dossierId === 'imperial_gis') {
+    return {
+      meta: IMPERIAL_GIS_META,
+      actors: IMPERIAL_GIS_ACTORS,
+      assessments: IMPERIAL_GIS_ASSESSMENTS,
+      balance: IMPERIAL_GIS_BALANCE,
+      recommendations: IMPERIAL_GIS_RECOMMENDATIONS,
+      postures: IMPERIAL_GIS_POSTURES,
+      fileBase: 'Amethyst_GIS_Ho_So_07_Ban_Do_Hanh_Chinh_GIS_De_Quoc_Trung_Hoa',
+    };
+  }
   if (dossierId === 'spacetrek') {
     return {
       meta: SPACETREK_META,

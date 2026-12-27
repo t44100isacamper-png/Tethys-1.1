@@ -28,6 +28,7 @@ import { KansenClassifiedSection } from './components/KansenClassifiedSection';
 import { PublicProfilePanel } from './components/PublicProfilePanel';
 import { BlackShoresInspector } from './components/BlackShoresInspector';
 import { SpacetrekInspector } from './components/SpacetrekInspector';
+import { ImperialGisConsole } from './components/ImperialGisConsole';
 import { CustomDossierPillarsPanel } from './components/CustomDossierPillarsPanel';
 import { applySpacetrekClearanceFilter } from './data/spacetrekData';
 import { applyWuhanClearanceFilter } from './data/wuhanBriefingData';
@@ -63,6 +64,9 @@ import {
 } from './services/dossierStore';
 
 function getDefaultActorForDossier(dossier: ManagedDossier): string {
+  if (dossier.id === 'imperial_gis' && dossier.actors.length > 0) {
+    return dossier.actors[0].id;
+  }
   if (dossier.id === 'spacetrek' && dossier.actors.some((a) => a.id === 'charter-1970')) {
     return 'charter-1970';
   }
@@ -785,7 +789,7 @@ export default function App() {
                         {syncProgressText ??
                           (builtInCloudCount >= totalBuiltInCount
                             ? 'Ghi đè lại lên Firestore'
-                            : 'Copy 6 hồ sơ lên Firestore')}
+                            : `Copy ${totalBuiltInCount} hồ sơ lên Firestore`)}
                       </span>
                     </button>
                   </div>
@@ -810,7 +814,9 @@ export default function App() {
                     onClick={() => setIsMenuOpen(false)}
                     className="px-3 py-2 border border-[#2D3340] bg-[#1A1D24] text-slate-200 hover:border-[#A855F7] hover:bg-[#232733] hover:text-slate-50 transition-colors"
                   >
-                    {effectiveDossierId === 'spacetrek'
+                    {effectiveDossierId === 'imperial_gis'
+                      ? 'Bản đồ GIS 9 Châu & Tra cứu'
+                      : effectiveDossierId === 'spacetrek'
                       ? 'Đặc khu Tây An & 2 Trụ cột'
                       : effectiveDossierId === 'blackshores'
                       ? 'Sơ đồ 2 Tầng & Bóng Tối'
@@ -1016,6 +1022,30 @@ export default function App() {
               />
             </div>
 
+        {/* Hero-First Interactive GIS Map Console for the Chinese Empire GIS Dossier */}
+        {effectiveDossierId === 'imperial_gis' && (
+          <section
+            id="ban-do"
+            className="space-y-5 border tinted-glass p-5 sm:p-7"
+          >
+            <div className="flex flex-wrap items-end justify-between gap-4 pb-3 border-b border-[#242D42]">
+              <div>
+                <p className="font-mono text-xs text-[#22D3EE]">
+                  {bundle.meta.documentRef} · {bundle.meta.classification}
+                </p>
+                <h1 className="font-display text-2xl sm:text-3xl lg:text-[2.15rem] font-semibold text-slate-50 mt-1 text-balance">
+                  {bundle.meta.title}
+                </h1>
+              </div>
+              <p className="font-mono text-xs text-[#C084FC] tabular-nums">
+                9 Châu · 10 Quân khu · 3 Đặc khu · Zoom 500 m – 1.000 km
+              </p>
+            </div>
+
+            <ImperialGisConsole />
+          </section>
+        )}
+
         {/* Hero & Cyber-Analytical Dossier Lead */}
         <section
           id="tong-quan"
@@ -1077,6 +1107,8 @@ export default function App() {
               >
                 {isActivePrivy
                   ? 'Thông số Hồ sơ Privy · Hoàng gia'
+                  : effectiveDossierId === 'imperial_gis'
+                  ? 'Thông số Bản đồ Địa chính & GIS Công khai'
                   : effectiveDossierId === 'spacetrek'
                   ? 'Thông số Hồ sơ Công khai Quốc tế'
                   : effectiveDossierId === 'blackshores'
@@ -1088,14 +1120,18 @@ export default function App() {
               <dl className="divide-y divide-[#1E2638] font-sans text-sm">
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {effectiveDossierId === 'spacetrek'
+                    {effectiveDossierId === 'imperial_gis'
+                      ? 'Phân vùng Cấp 1'
+                      : effectiveDossierId === 'spacetrek'
                       ? 'Tổ chức & Hiến chương'
                       : effectiveDossierId === 'public'
                       ? 'Quốc hiệu & Quốc khánh'
                       : 'Hệ thống phân tích'}
                   </dt>
                   <dd className="font-medium text-slate-100 text-right text-xs sm:text-sm">
-                    {effectiveDossierId === 'spacetrek'
+                    {effectiveDossierId === 'imperial_gis'
+                      ? '9 Châu · Giữ nguyên Biên giới Tỉnh'
+                      : effectiveDossierId === 'spacetrek'
                       ? 'Thâm Không Liên Hiệp · 14/10/1970'
                       : effectiveDossierId === 'public'
                       ? 'Trung Hoa Đế quốc · 10/10/1911'
@@ -1104,7 +1140,9 @@ export default function App() {
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {effectiveDossierId === 'spacetrek'
+                    {effectiveDossierId === 'imperial_gis'
+                      ? 'Đặc khu & Quân khu'
+                      : effectiveDossierId === 'spacetrek'
                       ? 'Chủ tịch & Bảo trợ'
                       : effectiveDossierId === 'blackshores'
                       ? 'Ngày lập hồ sơ'
@@ -1123,7 +1161,9 @@ export default function App() {
                         : 'text-slate-100'
                     }`}
                   >
-                    {effectiveDossierId === 'spacetrek'
+                    {effectiveDossierId === 'imperial_gis'
+                      ? '3 Đặc khu · 10 Quân khu (gồm QK Kinh Đô)'
+                      : effectiveDossierId === 'spacetrek'
                       ? 'Chase C. Briscoe (Canada) · UNESCO'
                       : effectiveDossierId === 'blackshores'
                       ? '[██/██/████ · REDACTED]'
@@ -1138,6 +1178,8 @@ export default function App() {
                   <dt className="text-slate-400 text-xs">
                     {isActivePrivy
                       ? 'Phân cấp truy cập'
+                      : effectiveDossierId === 'imperial_gis'
+                      ? 'Chế độ & Thước tỷ lệ'
                       : effectiveDossierId === 'spacetrek'
                       ? 'Đại bản doanh Đặc khu'
                       : effectiveDossierId === 'blackshores'
@@ -1157,6 +1199,8 @@ export default function App() {
                   >
                     {isActivePrivy
                       ? 'Cấp 4 · PRIVY (Khóa cứng Firebase)'
+                      : effectiveDossierId === 'imperial_gis'
+                      ? '4 Chế độ GIS · 500 m – 1.000 km'
                       : effectiveDossierId === 'spacetrek'
                       ? 'TP Học thuật Tây An (Bán tự trị · 90+ nước)'
                       : effectiveDossierId === 'blackshores'
@@ -1174,7 +1218,9 @@ export default function App() {
                 </div>
                 <div className="py-3 flex justify-between gap-4">
                   <dt className="text-slate-400 text-xs">
-                    {effectiveDossierId === 'spacetrek'
+                    {effectiveDossierId === 'imperial_gis'
+                      ? 'Hạ tầng Mũi nhọn'
+                      : effectiveDossierId === 'spacetrek'
                       ? 'Hai Trụ cột Cộng sinh'
                       : effectiveDossierId === 'blackshores'
                       ? 'Mạng lưới bảo mật'
@@ -1187,7 +1233,9 @@ export default function App() {
                       : 'Biên tập & Đồng bộ'}
                   </dt>
                   <dd className="font-medium text-slate-100 text-right text-xs sm:text-sm">
-                    {effectiveDossierId === 'spacetrek'
+                    {effectiveDossierId === 'imperial_gis'
+                      ? 'SK Hynix Vô Tích · Điện MT Gobi · Học viện'
+                      : effectiveDossierId === 'spacetrek'
                       ? 'Viện Thâm Không ↔ Học viện Tinh Cự (1974)'
                       : effectiveDossierId === 'blackshores'
                       ? 'Giao thức Bóng Tối 4 Lớp'
@@ -1256,7 +1304,54 @@ export default function App() {
           </div>
 
           {/* 4-Column Full-Width Key Diagnostic Telemetry Strip */}
-          {effectiveDossierId === 'spacetrek' ? (
+          {effectiveDossierId === 'imperial_gis' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">
+                  Cấp Hành chính Lớn nhất
+                </p>
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#22D3EE] mt-1.5">
+                  9 Châu · 35+ Tỉnh
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  Chiếu · Trùng · Mộng · Nhung · Kim · Phong · Việt · Lương · Phật
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">
+                  Quân khu &amp; Đặc khu
+                </p>
+                <p className="font-mono text-lg font-semibold tabular-nums text-[#FB7185] mt-1.5">
+                  10 Quân khu · 3 Đặc khu
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  Quân khu Kinh Đô (Minh Đình) · Spacetrek · Bắc Kinh
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">
+                  Biên giới Lân cận (Đủ khung)
+                </p>
+                <p className="font-display text-lg font-semibold text-slate-50 mt-1.5">
+                  Liên Xô · Nhật · Triều Tiên
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  CHLB Triều Tiên thống nhất · Đảo Takasogo thuộc CHND Nhật
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="font-sans text-xs text-slate-400">
+                  Cơ sở Trọng điểm GIS
+                </p>
+                <p className="font-display text-lg font-semibold text-[#FBBF24] mt-1.5">
+                  SK Hynix · Gobi CSP · Học viện
+                </p>
+                <p className="font-sans text-xs text-slate-400 mt-1.5">
+                  Fab chip nhớ Vô Tích · Nhiệt điện Mặt Trời Gobi · Ảnh thực địa
+                </p>
+              </div>
+            </div>
+          ) : effectiveDossierId === 'spacetrek' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border divide-y sm:divide-y-0 sm:divide-x divide-white/10 tinted-glass-sub">
               <div className="p-5">
                 <p className="font-sans text-xs text-slate-400">
@@ -1583,6 +1678,7 @@ export default function App() {
         </section>
 
         {/* Interactive Theater Map or Facility / Public Profile / Custom Inspector Section */}
+        {effectiveDossierId !== 'imperial_gis' && (
         <section
           id="ban-do"
           className="space-y-6 border tinted-glass p-6 sm:p-8"
@@ -1700,6 +1796,7 @@ export default function App() {
             />
           )}
         </section>
+        )}
 
         {/* Dedicated Top Secret Section for KAN-SEN Prototype Imagery */}
         {effectiveDossierId === 'wuhan' && (
@@ -1716,7 +1813,9 @@ export default function App() {
               Phần I · Đánh giá Tình hình Hiện tại
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 mt-1 text-balance">
-              {effectiveDossierId === 'spacetrek'
+              {effectiveDossierId === 'imperial_gis'
+                ? 'Cấu trúc Hành chính 9 Châu, 10 Quân khu, 3 Đặc khu & Bối cảnh Địa – Hạ tầng Toàn quốc'
+                : effectiveDossierId === 'spacetrek'
                 ? 'Thâm Không Liên Hiệp (Spacetrek Collective): Con Đường Thứ Ba, Hai Trụ cột & Mạch ngầm Đương đại'
                 : effectiveDossierId === 'blackshores'
                 ? 'Hắc Hải Ngạn (黑海岸): Stormy Seas 180 Hải lý, Lịch sử 1698–1965 & Phòng vệ 4 Lớp'
@@ -2164,6 +2263,8 @@ export default function App() {
           <span>
             {isActivePrivy
               ? 'Hồ sơ Privy Hoàng gia · Chỉ Cấp 4 Empress · Khóa cứng biệt lập trên Firebase'
+              : effectiveDossierId === 'imperial_gis'
+              ? 'Bản đồ Địa chính & GIS Công khai Trung Hoa Đế quốc · 9 Châu · 10 Quân khu · 3 Đặc khu · 4 Chế độ Hiển thị'
               : effectiveDossierId === 'spacetrek'
               ? 'Hồ sơ Công khai Quốc tế · Thâm Không Liên Hiệp (Spacetrek Collective) · Hiến chương 14/10/1970 · TP Học thuật Tây An'
               : effectiveDossierId === 'blackshores'

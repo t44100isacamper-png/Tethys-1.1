@@ -1,4 +1,20 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+.imperial-gis-map {
+  font-family: var(--font-sans);
+  outline: none;
+}
+
+.imperial-gis-map .gis-div-label,
+.imperial-gis-map .gis-div-marker {
+  background: transparent;
+  border: none;
+}
+
+.imperial-gis-map .leaflet-tile-pane {
+  filter: contrast(1.03);
+}
 
 @theme {
   --font-display: "Chakra Petch", "Plus Jakarta Sans", -apple-system, sans-serif;
